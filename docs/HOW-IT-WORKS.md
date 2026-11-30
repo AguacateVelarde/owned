@@ -57,7 +57,7 @@ curl -H 'x-user-id: ana' -X POST localhost:3000/notes -H 'content-type: applicat
 curl -H 'x-user-id: bob' -X DELETE localhost:3000/notes/<ana's note id>   # 404
 ```
 
-`owned dev` runs the same analysis as `owned check` and **refuses to start** if any route has an error. When it starts, it watches `routes/` and `owned.config.ts` and reloads on change, including new files.
+`owned dev` runs the same analysis as `owned check` and **refuses to start** if any route has an error. When it starts, it watches the project's `.ts` files (`routes/`, `owned.config.ts`, `db.ts`, ...) and restarts on change, including new files. Each restart is a fresh process that checks everything, `tsc` included, before it serves.
 
 ### 5. Read the security report
 
@@ -87,7 +87,7 @@ Ana can read it without knowing security: who can call each route, whose data it
 npx owned start
 ```
 
-It does the same analysis at boot and refuses to start if anything fails. There is no watch and no `tsc` run (that's for CI). It reads `PORT`, and stack traces never reach clients when `NODE_ENV=production`. Before deploying, Ana (or the agent) replaces the test-only branch in `owned.config.ts` with real session or token verification. Until then, every `user` and `admin` route answers 401.
+It does the same analysis at boot and refuses to start if anything fails. There is no watch and no `tsc` run (that's for CI). It reads `PORT` (default `3000`), and error details never reach clients: they go to the server log. Before deploying, Ana (or the agent) replaces the test-only branch in `owned.config.ts` with real session or token verification. Until then, every `user` and `admin` route answers 401.
 
 ---
 
@@ -106,6 +106,7 @@ The pipeline is fixed. Routes can't reorder it, skip steps or add their own auth
    ▼
  parse input ──invalid / malformed JSON──────► 400 invalid_input
    │          ──wrong Content-Type───────────► 415 unsupported_media_type
+   │          ──body over 1 MB───────────────► 413 payload_too_large
    │ undeclared keys are dropped
    ▼
  load({ params }) ──null / undefined─────────► 404 not_found          (resource routes)
@@ -148,7 +149,7 @@ Every error response has the same shape:
 { "error": { "code": "not_found", "message": "not found" } }
 ```
 
-Invalid input adds `fields` with one message per field. For an intentional failure, the handler throws `httpError(409, 'conflict', 'title already used')`. Only 4xx statuses are accepted: anything else becomes a generic 500. Unexpected errors are logged with their details, and the client receives `internal_error` with no stack trace in production.
+Invalid input adds `fields` with one message per field. For an intentional failure, the handler throws `httpError(409, 'conflict', 'title already used')`. Only 4xx statuses are accepted: anything else becomes a generic 500. Unexpected errors are logged with their details, and the client always receives a bare `internal_error`.
 
 ### Configuration
 
@@ -173,7 +174,7 @@ export default defineConfig({
 |---|---|---|
 | `owned init` | scaffolds the project and `AGENTS.md` | never overwrites. Skipped files are listed. |
 | `owned check [--json]` | every contract rule + `tsc --noEmit`, with fixes | any error (exit 1). Warnings don't change the exit code. |
-| `owned dev` | check, then serve with reload on `routes/` and `owned.config.ts` changes | it won't start while errors exist |
+| `owned dev` | check, then serve, restarting on every `.ts` change in the project | it won't serve while errors exist |
 | `owned start` | check at boot, then serve on `PORT` | it won't start while errors exist |
 | `owned audit` | human-readable table per route: auth, owner, how ownership is verified, exposed fields, and every `unsafe` with its reason | report only. It doesn't fail. |
 

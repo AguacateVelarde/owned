@@ -6,7 +6,7 @@
 
 Every route declares a **contract**: who can call it, what it accepts, what it returns, and which field says who owns the data. `owned` checks that contract before the code runs and (soon) enforces it at runtime. Insecure routes are hard to write and easy to spot, even when neither the human nor the agent knows anything about security.
 
-> **Status: in development (v0).** `owned init`, `owned check` and `owned audit` work today. The runtime (`owned dev`, `owned start`) is next. The package name is reserved on npm, but nothing usable is published yet. See [Status](#status), and [How owned works when v1 is finished](docs/HOW-IT-WORKS.md) for the full target design.
+> **Status: in development (v0).** `owned init`, `owned check`, `owned audit`, `owned dev` and `owned start` work today, with the runtime enforcing every contract per request. Next: the hidden-HTTP ownership eval against plain Hono, then a published release. The package name is reserved on npm, but nothing usable is published yet. See [Status](#status), and [How owned works when v1 is finished](docs/HOW-IT-WORKS.md) for the full target design.
 
 ---
 
@@ -35,6 +35,7 @@ mkdir ../my-api && cd ../my-api
 node ../owned/bin/owned.ts init
 npm install ../owned typescript @types/node
 npx owned check
+NODE_ENV=test npx owned dev
 ```
 
 Once it's published, the flow is:
@@ -44,6 +45,7 @@ mkdir my-api && cd my-api
 npx owned init
 npm install
 npx owned check
+NODE_ENV=test npx owned dev
 ```
 
 Then point your agent at the project. `owned init` writes an `AGENTS.md` (and a `CLAUDE.md` that points to it) telling the agent exactly how to write routes and to keep running `npx owned check --json` until it reports 0 errors and 0 warnings.
@@ -308,6 +310,33 @@ unsafe exceptions:
 
 A route with errors shows `✗ N errors` and claims nothing about ownership. It is a report: it always exits `0`, except `2` when there is no `routes/` directory. It describes what the contracts declare and the runtime will enforce. It isn't a penetration test.
 
+### `owned dev`
+
+Serves the project on `PORT` (default `3000`) and restarts on every change to a `.ts` file in the project (`routes/`, `owned.config.ts`, `db.ts`, ...). Each restart is a fresh process that runs the full `owned check`, `tsc` included, before it serves. While anything has an error, nothing is served: dev prints the violations and `waiting for changes`.
+
+```sh
+NODE_ENV=test npx owned dev
+curl -X POST localhost:3000/notes -H 'x-user-id: ana' -H 'content-type: application/json' -d '{"text":"hi"}'
+curl -X DELETE localhost:3000/notes/<ana's note id> -H 'x-user-id: bob'   # 404
+```
+
+### `owned start`
+
+The same server without the watcher and without `tsc` (run that in CI). It checks every contract at boot and exits `1` on any error, so a broken route never reaches production. With the generated `owned.config.ts`, every `user` and `admin` route answers 401 unless `NODE_ENV=test`. Replace it with real session or token verification before deploying.
+
+### What every request goes through
+
+The order is fixed, and a route can't skip a step:
+
+1. `authenticate(c)`: no user on a `user`/`admin` route → **401**; a thrown error or a user without an `id` → **500**. Not admin on an `admin` route → **403**.
+2. Input: `params`, `query` and `body` are parsed by their schemas, and undeclared keys are dropped. Invalid → **400** with `fields`; a non-JSON body → **415**; over 1 MB → **413**.
+3. `load({ params })`: nothing found → **404**. On a `user` route, an owner that isn't the caller is also **404**, so another user's ids look exactly like missing ones.
+4. The handler runs. `throw httpError(409, 'conflict', 'title already used')` sends that 4xx. Anything else thrown is logged and becomes a **500** that leaks nothing.
+5. On a `user` route, a create that returns another owner is a **500**, and a list drops other users' items.
+6. The result is parsed by `output`: undeclared fields (a `passwordHash` in the row) are removed, and a mismatch is a **500**.
+
+Every error has the same body: `{ "error": { "code": "not_found", "message": "not found" } }`. The full diagram is in [How owned works](docs/HOW-IT-WORKS.md#what-happens-on-every-request).
+
 ### Rules
 
 | # | id | severity | rule |
@@ -342,9 +371,9 @@ This table is generated from the same source as the checker, and a test fails if
 | Typed `defineRoute` / `defineConfig` | ✅ done |
 | `owned init` + generated `AGENTS.md` | ✅ done |
 | Agent compliance eval (`npm run eval`): Claude Code builds a comments CRUD from `AGENTS.md` alone, scored on `owned check`, `auth`/`owner` per route and untouched protected files | ✅ done · first real run passed (0 errors, 0 warnings, 0 unsafe, $0.25) |
-| Hidden HTTP ownership tests + plain-Hono baseline in the same eval | ⏳ needs the runtime. This gates the release. |
-| Runtime pipeline on Hono (auth → input → load → owner → handler → strip), file-based loader | ⏳ planned |
-| `owned dev` / `owned start` (refuse to boot when the check fails) | ⏳ planned |
+| Hidden HTTP ownership tests + plain-Hono baseline in the same eval | ⏳ next (the runtime is ready). This gates the release. |
+| Runtime pipeline on Hono (auth → input → load → owner → handler → strip), file-based loader | ✅ done |
+| `owned dev` / `owned start` (refuse to boot when the check fails) | ✅ done |
 | `owned audit`: a security report a human can read in 10 seconds | ✅ done |
 | Example app with planted bugs + end-to-end ownership tests | ⏳ planned |
 | Published npm release with CI | ⏳ planned |

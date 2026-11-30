@@ -92,6 +92,30 @@ Warnings don't change the exit code, but `AGENTS.md` tells the agent to finish o
 - `formatAudit` never claims ownership for a route with errors: it prints `✗ N errors` instead, because the runtime won't boot in that state.
 - Audit always exits `0`. It's a report, not a gate. `owned check` is the gate.
 
+## Runtime (`src/runtime/`)
+
+- `createApp({ authenticate, routes, log })` builds a Hono app from `ServedRoute`s: `{ method, path, shape, contract }`. `servedRoute(analysis)` makes one from an `analyzeRoute` result, and `runCheck` returns them from the same import it checked. What is served is exactly what was checked.
+- Each route gets one handler that runs the fixed pipeline: authenticate → role → input → load + owner → handler → ownership after the handler → output parse. It throws `HttpError` (sent as is if 4xx) or `InternalError` (logged, generic 500). The catch in `respondToError` is the only place a response for a failure is built.
+- Owner comparison runs whenever the contract has an `owner` and there is a user. Rule 4 rejects `owner` on `admin` and `public` routes, and only routes without errors are served, so that also means "only on `user` routes".
+- Routes are registered static-segment-first (`/notes/me` before `/notes/:id`), because Hono runs the first matching handler.
+- `listen(fetch, port, log)` is a small `node:http` adapter. It buffers the body with a 1 MB limit (413), keeps repeated `set-cookie`, and turns adapter failures into a logged 500. It avoids a dependency on `@hono/node-server`.
+- `loadConfig(root)` imports `owned.config.ts` and requires a default export with an `authenticate` function. `authenticate`'s return is validated on every request.
+
+## `owned dev` and `owned start` (`src/dev/`, `src/cli.ts`)
+
+```
+owned dev (supervisor: fs.watch on the project, debounce 150 ms)
+   │  spawn, OWNED_TYPECHECK=1           ▲ on change: SIGTERM, wait for exit
+   ▼                                     │
+owned start (child): runCheck(typecheck?) → errors? print, exit 1 → "waiting for changes"
+                     loadConfig → createApp → listen(PORT)
+```
+
+- ES modules can't be evicted from Node's cache, so a reload is a new process. The supervisor never imports project code itself.
+- `owned start` doesn't set `OWNED_CHECK`, because it serves the modules it imports. `owned check` and `owned audit` set it, because they only analyze.
+- `OWNED_TYPECHECK=1` is how dev asks its child to run `tsc`. `owned start` alone skips it.
+- The old server is fully stopped before the new one starts, so the port is free on restart.
+
 ## Public API (`src/index.ts`, `src/define.ts`)
 
 `import { defineRoute, defineConfig, z } from 'owned'`. At runtime, `defineRoute` and `defineConfig` return what they're given. All the value is in the types:
