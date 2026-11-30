@@ -366,7 +366,7 @@ This table is generated from the same source as the checker, and a test fails if
 | CI on every push and PR, release workflow with provenance, tarball smoke test | ✅ done |
 | First npm release: [`0.1.0`](https://www.npmjs.com/package/owned), published from CI with provenance | ✅ done |
 
-Later (v2): `owned attack` (two synthetic users try to reach each other's data), a database layer scoped to the current user, pagination with totals, real rate limiting, configurable roles. See [TODOS.md](TODOS.md).
+Later (v2): `owned attack` (two synthetic users try to reach each other's data), a database layer scoped to the current user, pagination with totals, real rate limiting, configurable roles.
 
 ### Known limits
 
