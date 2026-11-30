@@ -20,6 +20,7 @@ test('owned init creates the project and tells you what to run next', () => {
   assert.match(stdout, /created AGENTS\.md/)
   assert.match(stdout, /npm install/)
   assert.match(stdout, /npx owned check/)
+  assert.match(stdout, /NODE_ENV=test npx owned dev/)
 })
 
 test('a freshly initialized project passes owned check with 0 errors and 0 warnings', () => {

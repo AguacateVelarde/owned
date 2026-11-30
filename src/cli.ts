@@ -51,7 +51,7 @@ function formatInit(result: WriteResult): string {
     ...result.created.map((path) => `created ${path}`),
     ...result.skipped.map((path) => `skipped ${path} (already exists)`),
   ]
-  return `${lines.join('\n')}\n\nnext:\n  npm install\n  npx owned check\n`
+  return `${lines.join('\n')}\n\nnext:\n  npm install\n  npx owned check\n  NODE_ENV=test npx owned dev\n`
 }
 
 async function init(io: Io): Promise<number> {

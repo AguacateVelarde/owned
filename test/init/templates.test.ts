@@ -82,3 +82,11 @@ test('route templates cover all four shapes', () => {
   ])
   assert.equal(content('routes/health.get.ts'), ROUTE_TEMPLATES.find((t) => t.file === 'health.get.ts')?.content)
 })
+
+test('AGENTS.md shows how to fail on purpose and how to try the routes', () => {
+  const agents = content('AGENTS.md')
+  assert.match(agents, /import \{ defineRoute, httpError, z \} from 'owned'/)
+  assert.match(agents, /throw httpError\(409, 'conflict', 'title already used'\)/)
+  assert.match(agents, /NODE_ENV=test npx owned dev/)
+  assert.match(agents, /curl -H 'x-user-id: ana' localhost:3000\/notes/)
+})
