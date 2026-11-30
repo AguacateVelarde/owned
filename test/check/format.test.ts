@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatHuman, formatJson, summarize } from '../../src/check/format.ts'
+import { formatHuman, formatJson, summarize, type CheckedRoute } from '../../src/check/format.ts'
 import type { Violation } from '../../src/contract/rules.ts'
 
 const error: Violation = {
@@ -19,10 +19,14 @@ const warning: Violation = {
   message: 'unsafe.noOwner: "aggregate metrics, no per-user data"',
   fix: 'remove it unless the human asked for this exception',
 }
-const routes = [
+const summaries = [
   { file: 'routes/orders.$id.delete.ts', method: 'delete', path: '/orders/:id', shape: 'resource', auth: 'user', owner: 'userId' },
   { file: 'routes/stats.get.ts', method: 'get', path: '/stats', shape: 'list', auth: 'user', owner: null },
 ] as const
+const routes: CheckedRoute[] = [
+  { ...summaries[0], exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'before-handler' }, fields: ['ok'], unsafe: [] } },
+  { ...summaries[1], exposure: null },
+]
 
 test('summarize counts errors, warnings and unsafe uses', () => {
   assert.deepEqual(summarize([error, warning]), { errors: 1, warnings: 1, unsafeCount: 1 })
@@ -52,14 +56,14 @@ test('human output for a clean project', () => {
   assert.match(out, /✓ 2 routes · 0 errors · 0 warnings · 0 unsafe/)
 })
 
-test('json output carries counts, routes and violations', () => {
+test('json output carries counts, route summaries without exposure, and violations', () => {
   const json = formatJson({ routes: [...routes], violations: [error, warning] })
   assert.deepEqual(json, {
     ok: false,
     errors: 1,
     warnings: 1,
     unsafeCount: 1,
-    routes: [...routes],
+    routes: [...summaries],
     violations: [error, warning],
   })
 })
@@ -69,7 +73,7 @@ test('json output is ok when there are only warnings', () => {
 })
 
 test('human output uses singular nouns for one', () => {
-  const out = formatHuman({ routes: [routes[0]], violations: [error] })
+  const out = formatHuman({ routes: routes.slice(0, 1), violations: [error] })
   assert.match(out, /1 route · 1 error · 0 warnings · 0 unsafe/)
 })
 

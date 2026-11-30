@@ -1,3 +1,4 @@
+import type { Exposure } from '../contract/exposure.ts'
 import type { Violation } from '../contract/rules.ts'
 import type { Auth, Method, RouteShape } from '../types.ts'
 
@@ -10,8 +11,12 @@ export interface RouteSummary {
   owner: string | null
 }
 
+export interface CheckedRoute extends RouteSummary {
+  exposure: Exposure | null
+}
+
 export interface CheckResult {
-  routes: RouteSummary[]
+  routes: CheckedRoute[]
   violations: Violation[]
 }
 
@@ -70,5 +75,6 @@ export function formatHuman(result: CheckResult): string {
 
 export function formatJson(result: CheckResult): JsonReport {
   const counts = summarize(result.violations)
-  return { ok: counts.errors === 0, ...counts, routes: result.routes, violations: result.violations }
+  const routes = result.routes.map(({ exposure: _exposure, ...summary }): RouteSummary => summary)
+  return { ok: counts.errors === 0, ...counts, routes, violations: result.violations }
 }
