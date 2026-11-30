@@ -112,7 +112,7 @@ describe('route shape is decided by method and path', () => {
   test('a list route stays a list even if its output is wrapped in an object', () => {
     const result = analyzeRoute('orders.get.ts', routeWith('orders.get.ts', { output: z.object({ items: z.array(order) }) }))
     assert.equal(result.shape, 'list')
-    assert.deepEqual(result.violations.map((v) => v.id), ['list-output-array'])
+    assert.deepEqual(result.violations.map((v) => v.id), ['list-output'])
   })
 })
 
@@ -290,14 +290,23 @@ describe('rule 8: open-schema', () => {
   })
 })
 
-describe('rule 9: list-output-array', () => {
-  test('a user list with an owner and an object output', () => {
-    assert.deepEqual(ids('orders.get.ts', routeWith('orders.get.ts', { output: order })), ['list-output-array'])
+describe('rule 9: list-output', () => {
+  test('a GET without a param may return the caller\'s own record when it carries the owner field', () => {
+    assert.deepEqual(ids('orders.get.ts', routeWith('orders.get.ts', { output: order })), [])
+    const me = { auth: 'user', input: {}, owner: 'id', output: z.object({ id: z.string(), role: z.string() }), handler }
+    assert.deepEqual(ids('me.get.ts', me), [])
   })
 
-  test('a nullable array is not an array at the root', () => {
+  test('an object without the owner field at the root is rejected, with both fixes', () => {
+    const result = analyzeRoute('orders.get.ts', routeWith('orders.get.ts', { output: z.object({ total: z.number() }) }))
+    assert.deepEqual(result.violations.map((v) => v.id), ['list-output'])
+    assert.match(result.violations[0]?.fix ?? '', /z\.array\(z\.object/)
+    assert.match(result.violations[0]?.fix ?? '', /userId: z\.string\(\)/)
+  })
+
+  test('a nullable array is neither an array nor a record at the root', () => {
     const def = routeWith('orders.get.ts', { output: z.array(order).nullable() })
-    assert.deepEqual(ids('orders.get.ts', def), ['list-output-array'])
+    assert.deepEqual(ids('orders.get.ts', def), ['list-output'])
   })
 })
 
@@ -432,7 +441,7 @@ describe('what the agent sees', () => {
     ['users.$id.delete.ts', routeWith('users.$id.delete.ts', { output: z.object({ passwordHash: z.string() }) })],
     ['orders.post.ts', routeWith('orders.post.ts', { input: { body: z.object({ userId: z.string() }) } })],
     ['orders.post.ts', routeWith('orders.post.ts', { output: z.any() })],
-    ['orders.get.ts', routeWith('orders.get.ts', { output: order })],
+    ['orders.get.ts', routeWith('orders.get.ts', { output: z.object({ total: z.number() }) })],
     ['orders/x.get.ts', validRoutes['orders.get.ts']],
     ['orders.post.ts', routeWith('orders.post.ts', { output: z.object({ id: z.string() }) })],
     ['orders.get.ts', routeWith('orders.get.ts', { unsafe: { nope: 'a reason that is long enough' } })],

@@ -232,6 +232,16 @@ describe('ownership after the handler', () => {
     assert.match(logged.join('\n'), /GET \/notes returned an item without userId/)
   })
 
+  test("a GET that returns the caller's own record is verified like a create", async () => {
+    const me: Def = { auth: 'user', input: {}, owner: 'id', output: z.object({ id: z.string() }), handler: ({ user }: { user: { id: string } }) => ({ id: user.id }) }
+    const { call } = build({ 'me.get.ts': me })
+    assert.deepEqual(await call('GET', '/me', { user: 'ana' }), { status: 200, body: { id: 'ana' } })
+    const other: Def = { ...me, handler: () => ({ id: 'bob' }) }
+    const forged = build({ 'me.get.ts': other })
+    assert.equal((await forged.call('GET', '/me', { user: 'ana' })).status, 500)
+    assert.match(forged.logged.join('\n'), /GET \/me returned id "bob", not the caller/)
+  })
+
   test('a user route with unsafe.noOwner is not compared', async () => {
     const me: Def = {
       auth: 'user',

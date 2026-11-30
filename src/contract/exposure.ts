@@ -1,6 +1,6 @@
 import type { RouteShape } from '../types.ts'
 import { unsafeUses, type Contract, type UnsafeUse } from './contract.ts'
-import { listFieldPaths, type JsonSchema } from './schema.ts'
+import { listFieldPaths, rootType, type JsonSchema } from './schema.ts'
 
 export type Enforcement = 'before-handler' | 'list-filter' | 'response'
 
@@ -25,10 +25,14 @@ const ENFORCEMENT: Record<RouteShape, Enforcement> = {
 
 const ROOT_ITEMS = '[].'
 
-function ownershipOf(shape: RouteShape, contract: Contract): Ownership {
+function enforcementOf(shape: RouteShape, output: JsonSchema): Enforcement {
+  return shape === 'list' && rootType(output) !== 'array' ? 'response' : ENFORCEMENT[shape]
+}
+
+function ownershipOf(shape: RouteShape, contract: Contract, output: JsonSchema): Ownership {
   if (contract.auth === 'public') return { kind: 'public' }
   if (contract.auth === 'admin') return { kind: 'admin' }
-  if (contract.owner !== undefined) return { kind: 'owned', owner: contract.owner, enforcement: ENFORCEMENT[shape] }
+  if (contract.owner !== undefined) return { kind: 'owned', owner: contract.owner, enforcement: enforcementOf(shape, output) }
   if (contract.unsafe.noOwner !== undefined) return { kind: 'not-owned', reason: contract.unsafe.noOwner }
   return { kind: 'undeclared' }
 }
@@ -38,5 +42,5 @@ function fieldsOf(output: JsonSchema): string[] {
 }
 
 export function describeExposure(shape: RouteShape, contract: Contract, output: JsonSchema): Exposure {
-  return { ownership: ownershipOf(shape, contract), fields: fieldsOf(output), unsafe: unsafeUses(contract.unsafe) }
+  return { ownership: ownershipOf(shape, contract, output), fields: fieldsOf(output), unsafe: unsafeUses(contract.unsafe) }
 }

@@ -97,7 +97,7 @@ The shape comes from the **method and the path**, never from the output schema, 
 | Shape | Detected by | How ownership is enforced |
 |---|---|---|
 | **resource** | the path has a `:param` | `load` fetches the resource. If it doesn't exist, or its `owner` field isn't the caller, the answer is **404**, and the handler never runs. |
-| **list** | `GET` without a `:param` | The output must be an array. Items whose `owner` field isn't the caller are filtered out. |
+| **list** | `GET` without a `:param` | An array output is filtered: items whose `owner` field isn't the caller are removed. A single object with the `owner` field is the caller's own record (`GET /me`, `GET /settings`), and it must be the caller. |
 | **create / action** | `POST`, `PUT`, `PATCH`, `DELETE` without a `:param` | The body may not carry the owner field. The response must include it, and it must be the caller. |
 
 Owners are compared as `String(resource[owner]) === String(user.id)`. If either side is `null` or `undefined`, access is denied.
@@ -131,6 +131,20 @@ export default defineRoute({
   owner: 'userId',
   output: z.array(z.object({ id: z.string(), userId: z.string(), text: z.string() })),
   handler: ({ user }) => getDb().notes.where((note) => note.userId === String(user.id)),
+})
+```
+
+**The caller's own record:** a GET without a `:param` that returns one object, owned by the caller. `routes/me.get.ts`
+
+```ts
+import { defineRoute, z } from 'owned'
+
+export default defineRoute({
+  auth: 'user',
+  input: {},
+  owner: 'id',
+  output: z.object({ id: z.string(), role: z.string() }),
+  handler: ({ user }) => ({ id: String(user.id), role: user.role ?? 'user' }),
 })
 ```
 
@@ -336,7 +350,7 @@ Every error has the same body: `{ "error": { "code": "not_found", "message": "no
 | 6 | `sensitive-field` | error | no sensitive fields in output (or unsafe.exposeSensitive) |
 | 7 | `owner-from-client` | error | the body does not carry the owner field (or unsafe.ownerFromClient) |
 | 8 | `open-schema` | error | input and output schemas are closed and supported |
-| 9 | `list-output-array` | error | list routes with an owner return an array at the root |
+| 9 | `list-output` | error | GETs without a param and with an owner return an array, or one object with the owner field (the caller's own record) |
 | 10 | `file-name` | error | route files follow <segments>.<method>.ts |
 | 11 | `auth-rate-limit` | warning | login/register/reset routes declare a rateLimit |
 | 12 | `owner-in-output` | error | create/action routes with an owner return the owner field |

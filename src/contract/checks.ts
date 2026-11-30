@@ -168,16 +168,18 @@ export const checkClosedSchemas: Check = ({ file, schemas }) => {
   )
 }
 
-export const checkListReturnsArray: Check = (ctx) => {
+export const checkListOutput: Check = (ctx) => {
   const { file, shape, contract, schemas } = ctx
-  if (!isUserRoute(ctx) || shape !== 'list' || contract.owner === undefined) return []
+  const owner = contract.owner
+  if (!isUserRoute(ctx) || shape !== 'list' || owner === undefined) return []
   if (rootType(schemas.output) === 'array') return []
+  if (rootType(schemas.output) === 'object' && rootProperties(schemas.output).includes(owner)) return []
   return [
     violation(
-      'list-output-array',
+      'list-output',
       file,
-      'owned filters list results by owner, so the output must be an array at the root',
-      'output: z.array(z.object({ ... })),',
+      `a GET without a param and with an owner returns either a list (owned removes other users' items) or the caller's own record (owned checks ${owner} after the handler)`,
+      `a list:\noutput: z.array(z.object({ ..., ${owner}: z.string() })),\n\nor the caller's own record:\noutput: z.object({ ..., ${owner}: z.string() }),`,
     ),
   ]
 }
@@ -222,7 +224,7 @@ export const CHECKS: readonly Check[] = [
   checkSensitiveFields,
   checkOwnerFromClient,
   checkClosedSchemas,
-  checkListReturnsArray,
+  checkListOutput,
   checkOwnerInOutput,
   checkAuthRateLimit,
   reportUnsafeUse,

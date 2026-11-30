@@ -73,9 +73,10 @@ test('CLAUDE.md points at AGENTS.md', () => {
   assert.match(content('CLAUDE.md'), /AGENTS\.md/)
 })
 
-test('route templates cover all four shapes', () => {
+test("route templates cover every shape and the caller's own record", () => {
   assert.deepEqual(ROUTE_TEMPLATES.map((t) => t.file).sort(), [
     'health.get.ts',
+    'me.get.ts',
     'notes.$id.delete.ts',
     'notes.get.ts',
     'notes.post.ts',
@@ -89,4 +90,11 @@ test('AGENTS.md shows how to fail on purpose and how to try the routes', () => {
   assert.match(agents, /throw httpError\(409, 'conflict', 'title already used'\)/)
   assert.match(agents, /NODE_ENV=test npx owned dev/)
   assert.match(agents, /curl -H 'x-user-id: ana' localhost:3000\/notes/)
+})
+
+test("AGENTS.md shows how to return the caller's own record without unsafe", () => {
+  const agents = content('AGENTS.md')
+  assert.match(agents, /routes\/me\.get\.ts/)
+  assert.match(agents, /owner: 'id'/)
+  assert.match(agents, /one object with the owner field is the caller's own record/)
 })

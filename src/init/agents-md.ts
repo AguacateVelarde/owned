@@ -45,7 +45,7 @@ ${VALID_PATTERNS.map((p) => `   - ${p}`).join('\n')}
 
 The shape comes from the method and the path:
 - a \`:param\` in the path makes a **resource** route;
-- \`GET\` without a param is a **list** route;
+- \`GET\` without a param is a **list** route: return an array and owned removes other users' items. A GET without a param that returns one object with the owner field is the caller's own record (for example \`GET /me\`), and owned checks the owner after the handler;
 - any other method without a param is a **create/action** route.
 
 ${templates.map(templateSection).join('\n\n')}

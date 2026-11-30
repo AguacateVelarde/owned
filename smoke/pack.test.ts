@@ -60,7 +60,7 @@ test('owned check passes on the templates, tsc included, with the installed pack
   const checked = run(project, projectBin, ['check', '--json'])
   const report = JSON.parse(checked.stdout) as { ok: boolean; violations: unknown[]; routes: unknown[] }
   assert.deepEqual(report.violations, [])
-  assert.equal(report.routes.length, 4)
+  assert.equal(report.routes.length, 5)
   assert.equal(checked.code, 0)
 })
 

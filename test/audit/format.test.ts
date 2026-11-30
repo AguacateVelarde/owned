@@ -143,6 +143,6 @@ test('a user route with no owner declared says so', () => {
 })
 
 test('a list route with errors gets no query advice', () => {
-  const out = formatAudit({ routes: [listNotes], violations: [failure(listNotes.file, 'list-output-array')] })
+  const out = formatAudit({ routes: [listNotes], violations: [failure(listNotes.file, 'list-output')] })
   assert.doesNotMatch(out, /filtered in memory/)
 })

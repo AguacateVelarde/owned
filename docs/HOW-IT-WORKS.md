@@ -120,6 +120,7 @@ The pipeline is fixed. Routes can't reorder it, skip steps or add their own auth
  create/action: result[owner] ≠ caller ──────► 500, logged
  list: item without owner ───────────────────► 500, logged
  list: items of other users ─────────────────► removed
+ own record (GET, one object): owner ≠ caller ► 500, logged
    ▼
  output.parse (strip) ──doesn't match────────► 500, logged
    │ undeclared fields are removed
@@ -132,7 +133,7 @@ The pipeline is fixed. Routes can't reorder it, skip steps or add their own auth
 | Shape | Detected by | Before the handler | After the handler |
 |---|---|---|---|
 | **resource** | a `:param` in the path | `load` fetches by params, and the owner must be the caller (else 404) | output strip |
-| **list** | `GET` without a `:param` | none | items not owned by the caller are removed, and an item missing the owner field is a 500 |
+| **list** | `GET` without a `:param` | none | an array: items not owned by the caller are removed, and an item missing the owner field is a 500. One object (the caller's own record, like `GET /me`): its owner must be the caller (else 500) |
 | **create / action** | other methods without a `:param` | the body can't carry the owner field (rejected by `owned check`) | the returned owner must be the caller (else 500) |
 
 Owners are compared as `String(resource[owner]) === String(user.id)`. A `null` or `undefined` on either side is denied. `admin` routes skip the owner comparison but still get input validation and output stripping. A `user` route compares the owner even when the caller is an admin.

@@ -41,7 +41,7 @@ test('every route template from AGENTS.md passes owned check, tsc included', () 
   const { code, stdout } = owned(project, 'check', '--json')
   const report = JSON.parse(stdout) as { routes: Array<{ shape: string }>; violations: unknown[] }
   assert.deepEqual(report.violations, [])
-  assert.deepEqual(report.routes.map((r) => r.shape).sort(), ['action', 'list', 'list', 'resource'])
+  assert.deepEqual(report.routes.map((r) => r.shape).sort(), ['action', 'list', 'list', 'list', 'resource'])
   assert.equal(code, 0)
 })
 

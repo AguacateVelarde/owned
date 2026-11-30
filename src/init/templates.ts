@@ -47,6 +47,21 @@ export default defineRoute({
 `,
   },
   {
+    file: 'me.get.ts',
+    shape: 'list',
+    title: "The caller's own record: a GET without a :param that returns one object, owned by the caller",
+    content: `import { defineRoute, z } from 'owned'
+
+export default defineRoute({
+  auth: 'user',
+  input: {},
+  owner: 'id',
+  output: z.object({ id: z.string(), role: z.string() }),
+  handler: ({ user }) => ({ id: String(user.id), role: user.role ?? 'user' }),
+})
+`,
+  },
+  {
     file: 'notes.post.ts',
     shape: 'action',
     title: 'Create route: the owner comes from the logged-in user, never from the body',

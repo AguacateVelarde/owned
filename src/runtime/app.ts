@@ -122,7 +122,7 @@ function endpoint(route: ServedRoute): string {
 function verifyOwnership(route: ServedRoute, result: unknown, user: AuthUser | undefined): unknown {
   const owner = route.contract.owner
   if (owner === undefined || !comparesOwner(route, user)) return result
-  if (route.shape === 'action') {
+  if (route.shape === 'action' || (route.shape === 'list' && !Array.isArray(result))) {
     const value = isRecord(result) ? result[owner] : undefined
     if (!sameOwner(value, user)) throw new InternalError(`${endpoint(route)} returned ${owner} ${JSON.stringify(value)}, not the caller`)
     return result

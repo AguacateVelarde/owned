@@ -9,7 +9,7 @@ export const RULES = {
   'sensitive-field': { number: 6, severity: 'error', title: 'no sensitive fields in output (or unsafe.exposeSensitive)' },
   'owner-from-client': { number: 7, severity: 'error', title: 'the body does not carry the owner field (or unsafe.ownerFromClient)' },
   'open-schema': { number: 8, severity: 'error', title: 'input and output schemas are closed and supported' },
-  'list-output-array': { number: 9, severity: 'error', title: 'list routes with an owner return an array at the root' },
+  'list-output': { number: 9, severity: 'error', title: "GETs without a param and with an owner return an array, or one object with the owner field (the caller's own record)" },
   'file-name': { number: 10, severity: 'error', title: 'route files follow <segments>.<method>.ts' },
   'auth-rate-limit': { number: 11, severity: 'warning', title: 'login/register/reset routes declare a rateLimit' },
   'owner-in-output': { number: 12, severity: 'error', title: 'create/action routes with an owner return the owner field' },

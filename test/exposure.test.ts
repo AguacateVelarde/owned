@@ -30,6 +30,11 @@ test('a list route filters other users out of the result', () => {
   assert.deepEqual(exposure?.fields, ['id', 'userId', 'text'])
 })
 
+test("a GET that returns the caller's own record checks the owner in the response", () => {
+  const exposure = exposureOf('me.get.ts', { auth: 'user', input: {}, owner: 'id', output: z.object({ id: z.string(), role: z.string() }), handler })
+  assert.deepEqual(exposure?.ownership, { kind: 'owned', owner: 'id', enforcement: 'response' })
+})
+
 test('a create route checks the owner in the response', () => {
   const exposure = exposureOf('notes.post.ts', {
     auth: 'user',
