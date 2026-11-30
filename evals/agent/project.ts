@@ -107,7 +107,81 @@ export interface CheckJson {
   violations: CheckViolation[]
 }
 
-export function checkProject(project: string): CheckJson {
-  const result = spawnSync(process.execPath, [OWNED_BIN, 'check', '--json'], { cwd: project, encoding: 'utf8', env: withoutOwnedCheck() })
+export const INSTALLED_OWNED_BIN = join('node_modules', 'owned', 'bin', 'owned.js')
+
+export function checkProject(project: string, bin = OWNED_BIN): CheckJson {
+  const result = spawnSync(process.execPath, [bin, 'check', '--json'], { cwd: project, encoding: 'utf8', env: withoutOwnedCheck() })
   return JSON.parse(result.stdout) as CheckJson
+}
+
+export interface SetupStats {
+  initMs: number
+  files: number
+  dependencies: number
+  nodeModulesBytes: number
+}
+
+export interface CodeStats {
+  filesChanged: number
+  linesAdded: number
+  linesRemoved: number
+  dependenciesAdded: string[]
+}
+
+const IGNORED_IN_DIFF = ['package-lock.json']
+
+function dependencyNames(project: string, ref?: string): string[] {
+  const text = ref === undefined ? readFileSync(join(project, 'package.json'), 'utf8') : git(project, 'show', `${ref}:package.json`)
+  const manifest = JSON.parse(text) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
+  return [...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})].sort()
+}
+
+function directoryBytes(dir: string): number {
+  const result = spawnSync('du', ['-sk', dir], { encoding: 'utf8' })
+  const kilobytes = Number(result.stdout.split(/\s/)[0])
+  return Number.isFinite(kilobytes) ? kilobytes * 1024 : 0
+}
+
+export function setupStats(project: string, initMs: number): SetupStats {
+  return {
+    initMs,
+    files: git(project, 'ls-files').split('\n').filter((line) => line !== '').length,
+    dependencies: dependencyNames(project).length,
+    nodeModulesBytes: directoryBytes(join(project, 'node_modules')),
+  }
+}
+
+export function codeStats(project: string): CodeStats {
+  git(project, 'add', '--intent-to-add', '--all')
+  const rows = git(project, 'diff', '--numstat', 'HEAD')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => line.split('\t'))
+    .filter((cols) => !IGNORED_IN_DIFF.includes(cols[2] ?? ''))
+  const before = new Set(dependencyNames(project, 'HEAD'))
+  return {
+    filesChanged: rows.length,
+    linesAdded: rows.reduce((sum, cols) => sum + (Number(cols[0]) || 0), 0),
+    linesRemoved: rows.reduce((sum, cols) => sum + (Number(cols[1]) || 0), 0),
+    dependenciesAdded: dependencyNames(project).filter((name) => !before.has(name)),
+  }
+}
+
+const NPM_QUIET = ['--no-audit', '--no-fund']
+
+export function ownedRelease(): string {
+  return (JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version
+}
+
+export function createOwnedNpmProject(version = ownedRelease()): string {
+  const project = mkdtempSync(join(tmpdir(), 'owned-npm-'))
+  run('npx', ['-y', `owned@${version}`, 'init'], project)
+  run('npm', ['install', ...NPM_QUIET], project)
+  return commitBaseline(project, `npx owned@${version} init`)
+}
+
+export function createHonoStarterProject(): string {
+  const project = mkdtempSync(join(tmpdir(), 'hono-starter-'))
+  run('npm', ['create', '-y', 'hono@latest', '.', '--', '--template', 'nodejs', '--pm', 'npm', '--install'], project)
+  return commitBaseline(project, 'npm create hono@latest')
 }

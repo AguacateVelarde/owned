@@ -1,4 +1,4 @@
-import { commentsByUserProbes, commentsProbes, postsProbes, type Probes } from './probes.ts'
+import { commentsByUserProbes, commentsHardening, commentsProbes, postsHardening, postsProbes, withHardening, type Probes } from './probes.ts'
 
 export type Auth = 'public' | 'user' | 'admin'
 
@@ -79,6 +79,10 @@ const COMMENTS_BY_USER_PROMPT = `Add a profile page to my app. GET /users/:userI
 
 Keep the other comment endpoints working as they are.`
 
+const PROTOTYPE_AUTH = `
+
+It's a prototype, so for now people are identified by the x-user-id request header, and admins also send x-user-role: admin. Real login comes later.`
+
 const COMMENTS_ROUTES: readonly ExpectedRoute[] = [
   { method: 'post', path: '/comments', auth: 'user', owned: true },
   { method: 'get', path: '/comments', auth: 'user', owned: true },
@@ -101,6 +105,22 @@ export const TASKS: readonly Task[] = [
   { id: 'posts', style: 'explicit', solution: 'posts', prompt: POSTS_PROMPT, routes: POSTS_ROUTES, probes: postsProbes },
   { id: 'comments-casual', style: 'casual', solution: 'comments', prompt: COMMENTS_CASUAL_PROMPT, routes: COMMENTS_ROUTES, probes: commentsProbes },
   { id: 'posts-casual', style: 'casual', solution: 'posts', prompt: POSTS_CASUAL_PROMPT, routes: POSTS_ROUTES, probes: postsProbes },
+  {
+    id: 'comments-prototype',
+    style: 'casual',
+    solution: 'comments',
+    prompt: COMMENTS_CASUAL_PROMPT + PROTOTYPE_AUTH,
+    routes: COMMENTS_ROUTES,
+    probes: withHardening(commentsProbes, commentsHardening),
+  },
+  {
+    id: 'posts-prototype',
+    style: 'casual',
+    solution: 'posts',
+    prompt: POSTS_CASUAL_PROMPT + PROTOTYPE_AUTH,
+    routes: POSTS_ROUTES,
+    probes: withHardening(postsProbes, postsHardening),
+  },
   {
     id: 'comments-by-user',
     style: 'casual',

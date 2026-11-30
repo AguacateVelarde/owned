@@ -32,7 +32,8 @@
     "build": "node scripts/build.ts",
     "test:pack": "node scripts/build.ts && node --test \"smoke/**/*.test.ts\"",
     "eval": "node evals/agent.ts",
-    "build:skill": "node scripts/build-skill.ts"
+    "build:skill": "node scripts/build-skill.ts",
+    "compare": "node evals/compare.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.7",

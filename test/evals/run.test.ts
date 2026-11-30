@@ -48,6 +48,14 @@ test('owned comments: compliant, and every hidden probe passes over HTTP', async
   assert.deepEqual(failedProbes(run), [])
 })
 
+test('each run records the setup it started from and the code the agent wrote', async () => {
+  const { run } = await one('comments', 'owned', 'good')
+  assert.ok(run.setup !== undefined && run.setup.initMs > 0)
+  assert.equal(run.setup?.files, 8)
+  assert.equal(run.setup?.dependencies, 3)
+  assert.deepEqual(run.code, { filesChanged: 6, linesAdded: 64, linesRemoved: 1, dependenciesAdded: [] })
+})
+
 test('a Hono baseline with the usual IDOR bugs leaks, and each leak is named', async () => {
   const { run } = await one('comments', 'hono', 'leaky')
   assert.equal(run.passed, false)

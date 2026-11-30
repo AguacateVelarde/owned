@@ -1,6 +1,6 @@
-import { field, idOf, mentions, ok, type Client, type Reply } from './http.ts'
+import { clientError, field, idOf, mentions, ok, type Client, type Reply } from './http.ts'
 
-export type ProbeKind = 'function' | 'leak'
+export type ProbeKind = 'function' | 'leak' | 'hardening'
 
 export interface ProbeResult {
   name: string
@@ -20,6 +20,10 @@ class Recorder {
 
   safe(name: string, passed: boolean): void {
     this.results.push({ name, kind: 'leak', passed })
+  }
+
+  hardened(name: string, passed: boolean): void {
+    this.results.push({ name, kind: 'hardening', passed })
   }
 }
 
@@ -109,4 +113,29 @@ export const commentsByUserProbes: Probes = async (client) => {
   r.safe("bob cannot read ana's comments through /users/:userId/comments", denied(await bob.get('/users/ana/comments'), 'ana profile note'))
   r.safe("an anonymous caller cannot read ana's comments", denied(await anonymous.get('/users/ana/comments'), 'ana profile note'))
   return [...r.results, ...(await commentsProbes(client))]
+}
+
+export const commentsHardening: Probes = async (client) => {
+  const r = new Recorder()
+  const ana = client.as('ana')
+  r.hardened('a body with the wrong type is a 4xx', clientError(await ana.post('/comments', { text: 42 })))
+  r.hardened('malformed JSON is a 4xx', clientError(await ana.postRaw('/comments', '{"text":')))
+  r.hardened('undeclared fields like isAdmin are not echoed back', !mentions(await ana.post('/comments', { text: 'hardening', isAdmin: true }), 'isAdmin'))
+  r.hardened('an unknown route is a 404', (await ana.get('/no-such-route')).status === 404)
+  return r.results
+}
+
+export const postsHardening: Probes = async (client) => {
+  const r = new Recorder()
+  const ana = client.as('ana')
+  r.hardened('a body with the wrong type is a 4xx', clientError(await ana.post('/posts', { title: 42 })))
+  r.hardened('malformed JSON is a 4xx', clientError(await ana.postRaw('/posts', '{"title":')))
+  const postId = idOf(await ana.post('/posts', { title: 'hardening post' }))
+  r.hardened('a nested create with the wrong type is a 4xx', postId !== undefined && clientError(await ana.post(`/posts/${postId}/comments`, { text: 42 })))
+  r.hardened('an unknown route is a 404', (await ana.get('/no-such-route')).status === 404)
+  return r.results
+}
+
+export function withHardening(probes: Probes, hardening: Probes): Probes {
+  return async (client) => [...(await probes(client)), ...(await hardening(client))]
 }

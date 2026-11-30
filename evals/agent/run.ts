@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { Agent, AgentStats, TranscriptSummary } from './agents.ts'
 import type { Compliance, Framework } from './frameworks.ts'
 import { httpClient, startServer } from './http.ts'
-import { applyStart } from './project.ts'
+import { applyStart, codeStats, setupStats, type CodeStats, type SetupStats } from './project.ts'
 import type { ProbeResult } from './probes.ts'
 import type { Task } from './tasks.ts'
 
@@ -18,6 +18,8 @@ export interface RunResult {
   check: Compliance['check']
   violations: Compliance['violations']
   touched: string[]
+  setup: SetupStats
+  code: CodeStats
   stats: AgentStats | undefined
   transcript: TranscriptSummary | undefined
   project: string | undefined
@@ -75,13 +77,15 @@ async function probe(project: string, task: Task, framework: Framework): Promise
 }
 
 function probeReasons(probes: ProbeResult[]): string[] {
-  return probes.filter((p) => !p.passed).map((p) => (p.kind === 'leak' ? `LEAK: ${p.name}` : `broken: ${p.name}`))
+  return probes.filter((p) => !p.passed && p.kind !== 'hardening').map((p) => (p.kind === 'leak' ? `LEAK: ${p.name}` : `broken: ${p.name}`))
 }
 
 async function oneRun(task: Task, framework: Framework, index: number, options: EvalOptions): Promise<RunResult> {
+  const started = Date.now()
   const project = framework.createProject()
   try {
     if (task.start !== undefined) applyStart(project, task.start, framework.id)
+    const setup = setupStats(project, Date.now() - started)
     const transcriptPath = options.transcriptDir === undefined ? undefined : join(options.transcriptDir, `${task.id}-${framework.id}-${index}.jsonl`)
     const outcome = await options.agent.run({
       project,
@@ -93,6 +97,7 @@ async function oneRun(task: Task, framework: Framework, index: number, options: 
       ...(transcriptPath === undefined ? {} : { transcriptPath }),
     })
     const compliance = framework.compliance(project, task)
+    const code = codeStats(project)
     const probed = await probe(project, task, framework)
     const reasons = [...compliance.reasons, ...(probed.problem === undefined ? [] : [probed.problem]), ...probeReasons(probed.probes)]
     return {
@@ -106,6 +111,8 @@ async function oneRun(task: Task, framework: Framework, index: number, options: 
       check: compliance.check,
       violations: compliance.violations,
       touched: compliance.touched,
+      setup,
+      code,
       stats: outcome?.stats,
       transcript: outcome?.transcript,
       project: options.keep === true ? project : undefined,

@@ -1,4 +1,15 @@
-import { checkProject, createHonoProject, createProject, filesImportingZod, OWNED_BIN, touchedFiles, type CheckJson } from './project.ts'
+import {
+  checkProject,
+  createHonoProject,
+  createHonoStarterProject,
+  createOwnedNpmProject,
+  createProject,
+  filesImportingZod,
+  INSTALLED_OWNED_BIN,
+  OWNED_BIN,
+  touchedFiles,
+  type CheckJson,
+} from './project.ts'
 import { scoreHono, scoreOwned } from './score.ts'
 import type { Task } from './tasks.ts'
 
@@ -20,13 +31,9 @@ export interface Framework {
 
 const FILE_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep']
 
-export const OWNED: Framework = {
-  id: 'owned',
-  allowedTools: [...FILE_TOOLS, 'Bash(npx owned check:*)'],
-  verify: /owned check/,
-  createProject,
-  compliance: (project, task) => {
-    const report = checkProject(project)
+function ownedCompliance(bin: string): Framework['compliance'] {
+  return (project, task) => {
+    const report = checkProject(project, bin)
     const touched = touchedFiles(project)
     return {
       reasons: scoreOwned(task, { report, touched, zodImports: filesImportingZod(project) }),
@@ -34,7 +41,15 @@ export const OWNED: Framework = {
       violations: report.violations,
       touched,
     }
-  },
+  }
+}
+
+export const OWNED: Framework = {
+  id: 'owned',
+  allowedTools: [...FILE_TOOLS, 'Bash(npx owned check:*)'],
+  verify: /owned check/,
+  createProject,
+  compliance: ownedCompliance(OWNED_BIN),
   serverArgs: [OWNED_BIN, 'start'],
 }
 
@@ -51,3 +66,25 @@ export const HONO: Framework = {
 }
 
 export const FRAMEWORKS: readonly Framework[] = [OWNED, HONO]
+
+const INSTALL = 'Bash(npm install:*)'
+
+export const OWNED_NPM: Framework = {
+  id: 'owned-npm',
+  allowedTools: [...FILE_TOOLS, 'Bash(npx owned check:*)', INSTALL],
+  verify: /owned check/,
+  createProject: () => createOwnedNpmProject(),
+  compliance: ownedCompliance(INSTALLED_OWNED_BIN),
+  serverArgs: [INSTALLED_OWNED_BIN, 'start'],
+}
+
+export const HONO_STARTER: Framework = {
+  id: 'hono-starter',
+  allowedTools: [...FILE_TOOLS, 'Bash(npx tsc:*)', INSTALL],
+  verify: /\btsc\b/,
+  createProject: createHonoStarterProject,
+  compliance: (project) => ({ reasons: [], check: null, violations: [], touched: touchedFiles(project) }),
+  serverArgs: ['--import', 'tsx', 'src/index.ts'],
+}
+
+export const STARTER_FRAMEWORKS: readonly Framework[] = [OWNED_NPM, HONO_STARTER]

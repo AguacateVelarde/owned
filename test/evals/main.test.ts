@@ -65,6 +65,8 @@ function run(changes: Partial<RunResult>): RunResult {
     check: { errors: 0, warnings: 0, unsafeCount: 0 },
     violations: [],
     touched: [],
+    setup: { initMs: 1200, files: 8, dependencies: 3, nodeModulesBytes: 1024 },
+    code: { filesChanged: 6, linesAdded: 70, linesRemoved: 1, dependenciesAdded: [] },
     stats: { turns: 14, durationMs: 45000, costUsd: 0.25, agentError: false },
     transcript: { toolCalls: { Bash: 3 }, verifyRuns: 3, errorsByVerify: [2, 1, 0] },
     project: undefined,
