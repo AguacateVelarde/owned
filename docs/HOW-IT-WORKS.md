@@ -65,13 +65,18 @@ curl -H 'x-user-id: bob' -X DELETE localhost:3000/notes/<ana's note id>   # 404
 $ npx owned audit
 owned audit: a contract report, not a professional security audit
 
-PUBLIC   GET  /health          ok
-USER     GET  /notes           ok   owner: userId (filtered in memory ⚠)
-USER     POST /notes           ok   owner: userId (verified in response)
-USER     DEL  /notes/:id       ok   owner: userId (verified before handler)
+PUBLIC  GET     /health     ok
+                returns ok
+USER    GET     /notes      ok  owner: userId (filtered in memory ⚠)
+                returns id, userId, text
+USER    POST    /notes      ok  owner: userId (verified in response)
+                returns id, userId, text
+USER    DELETE  /notes/:id  ok  owner: userId (verified before handler)
+                returns ok
 
 ⚠ GET /notes  filtered in memory: use where userId = ctx.user.id in your query
-0 unsafe uses · 0 errors
+
+0 unsafe uses · 0 errors · 0 warnings
 ```
 
 Ana can read it without knowing security: who can call each route, whose data it touches, and every exception anyone made, with the reason they gave.

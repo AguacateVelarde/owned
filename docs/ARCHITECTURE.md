@@ -81,6 +81,17 @@ On the output side, a bare `.transform()` is unsupported because its output shap
 
 Warnings don't change the exit code, but `AGENTS.md` tells the agent to finish only at 0 errors **and** 0 warnings, so `unsafe` and a skipped typecheck can't be ignored.
 
+## `owned audit` (`src/audit/`, `src/contract/exposure.ts`)
+
+`owned audit` runs exactly the same `runCheck` as `owned check` and only formats the result differently, so the two can never disagree about a route.
+
+- `describeExposure(shape, contract, output)` is pure and runs inside `analyzeRoute`, next to the rule checks, over the JSON schemas computed once per route. It returns an `Exposure`: the ownership kind (`public`, `admin`, `owned` with how it's enforced, `not-owned` with the `unsafe.noOwner` reason, or `undeclared`), the output field paths (a list's `[].` root is dropped), and every unsafe use.
+- How ownership is enforced follows the route shape: resource → `before-handler` (`load` + owner comparison), list → `list-filter`, create/action → `response`.
+- `unsafeUses(unsafe)` builds the exception list once. Rule 14 and the audit both read it.
+- `CheckResult.routes` carry the exposure, and `formatJson` strips it, so `owned check --json` stays the same for agents.
+- `formatAudit` never claims ownership for a route with errors: it prints `✗ N errors` instead, because the runtime won't boot in that state.
+- Audit always exits `0`. It's a report, not a gate. `owned check` is the gate.
+
 ## Public API (`src/index.ts`, `src/define.ts`)
 
 `import { defineRoute, defineConfig, z } from 'owned'`. At runtime, `defineRoute` and `defineConfig` return what they're given. All the value is in the types:
