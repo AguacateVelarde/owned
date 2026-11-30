@@ -23,7 +23,9 @@
     "src",
     "test",
     "bin",
-    "evals"
+    "evals",
+    "scripts",
+    "smoke"
   ],
   "exclude": [
     "test/fixtures",
