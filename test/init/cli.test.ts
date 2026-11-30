@@ -1,37 +1,12 @@
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import type { Context } from 'hono'
 import type { OwnedConfig } from 'owned'
 import { ROUTE_TEMPLATES } from '../../src/init/templates.ts'
-
-const repo = fileURLToPath(new URL('../..', import.meta.url))
-const bin = join(repo, 'bin', 'owned.ts')
-const tmpRoot = join(repo, 'test', '.tmp')
-mkdirSync(tmpRoot, { recursive: true })
-const created: string[] = []
-after(() => created.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
-
-function freshProject(): string {
-  const dir = mkdtempSync(join(tmpRoot, 'init-'))
-  created.push(dir)
-  return dir
-}
-
-function owned(cwd: string, ...args: string[]) {
-  const env = { ...process.env }
-  delete env.OWNED_CHECK
-  const result = spawnSync(process.execPath, [bin, ...args], { cwd, encoding: 'utf8', env })
-  return { code: result.status, stdout: result.stdout, stderr: result.stderr }
-}
-
-function linkOwned(project: string) {
-  mkdirSync(join(project, 'node_modules'), { recursive: true })
-  symlinkSync(repo, join(project, 'node_modules', 'owned'), 'dir')
-}
+import { freshProject, linkOwned, owned } from '../helpers/project.ts'
 
 function fakeContext(headers: Record<string, string>): Context {
   return { req: { header: (name: string) => headers[name] } } as unknown as Context

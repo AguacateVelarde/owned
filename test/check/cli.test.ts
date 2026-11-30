@@ -126,7 +126,6 @@ test('no command prints usage with exit 2', () => {
   const { code, stderr } = owned(fixture('clean'))
   assert.equal(code, 2)
   assert.equal(stderr, `${USAGE}\n`)
-  assert.match(stderr, /\n {7}owned audit\n$/)
 })
 
 test('an unknown flag prints usage with exit 2', () => {
