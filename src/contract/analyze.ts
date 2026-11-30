@@ -1,6 +1,7 @@
 import type { Auth, RouteShape } from '../types.ts'
 import { CHECKS, type RouteSchemas, type RuleContext } from './checks.ts'
 import { parseContract, type Contract } from './contract.ts'
+import { describeExposure, type Exposure } from './exposure.ts'
 import { parseRouteFile, VALID_PATTERNS, type ParsedRouteFile } from './route-file.ts'
 import { violation, type Violation } from './rules.ts'
 import { toJsonSchema } from './schema.ts'
@@ -13,6 +14,7 @@ export interface RouteAnalysis {
   owner: string | undefined
   violations: Violation[]
   unsafeCount: number
+  exposure: Exposure | undefined
 }
 
 export function classifyShape(route: ParsedRouteFile): RouteShape {
@@ -34,9 +36,17 @@ function jsonSchemasOf(contract: Contract): RouteSchemas {
   }
 }
 
-function runChecks(ctx: Omit<RuleContext, 'schemas'>): Violation[] {
+interface Inspected {
+  violations: Violation[]
+  exposure: Exposure | undefined
+}
+
+function inspect(ctx: Omit<RuleContext, 'schemas'>): Inspected {
   const withSchemas: RuleContext = { ...ctx, schemas: jsonSchemasOf(ctx.contract) }
-  return CHECKS.flatMap((check) => check(withSchemas))
+  return {
+    violations: CHECKS.flatMap((check) => check(withSchemas)),
+    exposure: ctx.shape === undefined ? undefined : describeExposure(ctx.shape, ctx.contract, withSchemas.schemas.output),
+  }
 }
 
 export interface RouteFileAnalysis {
@@ -60,9 +70,9 @@ export function analyzeRouteFile(file: string): RouteFileAnalysis {
 export function analyzeRoute(file: string, def: unknown): RouteAnalysis {
   const { route, shape, violations: fileViolations } = analyzeRouteFile(file)
   const { contract, violations: contractViolations } = parseContract(file, def)
-  const ruleViolations = contract === undefined ? [] : runChecks({ file, route, shape, contract })
+  const inspected: Inspected = contract === undefined ? { violations: [], exposure: undefined } : inspect({ file, route, shape, contract })
 
-  const violations = [...fileViolations, ...contractViolations, ...ruleViolations]
+  const violations = [...fileViolations, ...contractViolations, ...inspected.violations]
   return {
     file,
     route,
@@ -71,5 +81,6 @@ export function analyzeRoute(file: string, def: unknown): RouteAnalysis {
     owner: contract?.owner,
     violations,
     unsafeCount: violations.filter((v) => v.id === 'unsafe-used').length,
+    exposure: inspected.exposure,
   }
 }
