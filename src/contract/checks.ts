@@ -1,5 +1,5 @@
 import type { RouteShape } from '../types.ts'
-import type { Contract } from './contract.ts'
+import { unsafeUses, type Contract } from './contract.ts'
 import type { ParsedRouteFile } from './route-file.ts'
 import { isAuthRoute, SENSITIVE_FIELD, violation, WRITE_METHODS, type Violation } from './rules.ts'
 import { findSchemaIssues, listFieldPaths, rootProperties, rootType, type JsonSchema, type SchemaIssue } from './schema.ts'
@@ -209,16 +209,10 @@ export const checkAuthRateLimit: Check = ({ file, route, contract }) => {
   ]
 }
 
-export const reportUnsafeUse: Check = ({ file, contract }) => {
-  const { exposeSensitive, ...reasons } = contract.unsafe
-  const keyed = Object.entries(reasons)
-    .filter((entry): entry is [string, string] => entry[1] !== undefined)
-    .map(([key, reason]) => [`unsafe.${key}`, reason] as const)
-  const fields = Object.entries(exposeSensitive).map(([field, reason]) => [`unsafe.exposeSensitive.${field}`, reason] as const)
-  return [...keyed, ...fields].map(([where, reason]) =>
-    violation('unsafe-used', file, `${where}: "${reason}"`, 'remove it unless the human asked for this exception'),
+export const reportUnsafeUse: Check = ({ file, contract }) =>
+  unsafeUses(contract.unsafe).map(({ key, reason }) =>
+    violation('unsafe-used', file, `${key}: "${reason}"`, 'remove it unless the human asked for this exception'),
   )
-}
 
 export const CHECKS: readonly Check[] = [
   checkParamsMatchPath,
