@@ -6,7 +6,7 @@
 
 Every route declares a **contract**: who can call it, what it accepts, what it returns, and which field says who owns the data. `owned` checks that contract before the code runs and (soon) enforces it at runtime. Insecure routes are hard to write and easy to spot, even when neither the human nor the agent knows anything about security.
 
-> **Status: in development (v0).** `owned init` and `owned check` work today. The runtime (`owned dev`, `owned start`) and `owned audit` are next. The package name is reserved on npm, but nothing usable is published yet. See [Status](#status), and [How owned works when v1 is finished](docs/HOW-IT-WORKS.md) for the full target design.
+> **Status: in development (v0).** `owned init`, `owned check` and `owned audit` work today. The runtime (`owned dev`, `owned start`) is next. The package name is reserved on npm, but nothing usable is published yet. See [Status](#status), and [How owned works when v1 is finished](docs/HOW-IT-WORKS.md) for the full target design.
 
 ---
 
@@ -210,6 +210,7 @@ A reason must be at least 15 characters ("ok" doesn't count), unknown keys are e
 ```
 usage: owned init
        owned check [--json]
+       owned audit
 ```
 
 ### `owned init`
@@ -277,6 +278,34 @@ Problems Node hits before the contract can even be read are translated too: a mi
 | `1` | at least one error |
 | `2` | usage error, or no `routes/` directory |
 
+### `owned audit`
+
+A report for the human, built from the same analysis as `owned check`. One line per route says who can call it, whose data it touches and how owned verifies that, followed by the fields the client receives. Then every `unsafe` exception with the reason someone gave:
+
+```
+owned audit: a contract report, not a professional security audit
+
+PUBLIC  GET     /health     ok
+                returns ok
+USER    GET     /notes      ok  owner: userId (filtered in memory ⚠)
+                returns id, userId, text
+USER    POST    /notes      ok  owner: userId (verified in response)
+                returns id, userId, text
+USER    DELETE  /notes/:id  ok  owner: userId (verified before handler)
+                returns ok
+USER    GET     /me         ok  no owner (unsafe.noOwner)
+                returns id, email
+
+unsafe exceptions:
+  GET /me  unsafe.noOwner: "returns only the caller from ctx.user"
+
+⚠ GET /notes  filtered in memory: use where userId = ctx.user.id in your query
+
+1 unsafe use · 0 errors · 1 warning
+```
+
+A route with errors shows `✗ N errors` and claims nothing about ownership. It is a report: it always exits `0`, except `2` when there is no `routes/` directory. It describes what the contracts declare and the runtime will enforce. It isn't a penetration test.
+
 ### Rules
 
 | # | id | severity | rule |
@@ -310,11 +339,11 @@ This table is generated from the same source as the checker, and a test fails if
 | `owned check` (native loading, Node error translation, `tsc`, `--json`) | ✅ done |
 | Typed `defineRoute` / `defineConfig` | ✅ done |
 | `owned init` + generated `AGENTS.md` | ✅ done |
-| Agent compliance eval (`npm run eval`): Claude Code builds a comments CRUD from `AGENTS.md` alone, scored on `owned check`, `auth`/`owner` per route and untouched protected files | ✅ harness done · ⏳ first real run |
+| Agent compliance eval (`npm run eval`): Claude Code builds a comments CRUD from `AGENTS.md` alone, scored on `owned check`, `auth`/`owner` per route and untouched protected files | ✅ done · first real run passed (0 errors, 0 warnings, 0 unsafe, $0.25) |
 | Hidden HTTP ownership tests + plain-Hono baseline in the same eval | ⏳ needs the runtime. This gates the release. |
 | Runtime pipeline on Hono (auth → input → load → owner → handler → strip), file-based loader | ⏳ planned |
 | `owned dev` / `owned start` (refuse to boot when the check fails) | ⏳ planned |
-| `owned audit`: a security report a human can read in 10 seconds | ⏳ planned |
+| `owned audit`: a security report a human can read in 10 seconds | ✅ done |
 | Example app with planted bugs + end-to-end ownership tests | ⏳ planned |
 | Published npm release with CI | ⏳ planned |
 

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { USAGE } from '../../src/cli.ts'
 
 const bin = fileURLToPath(new URL('../../bin/owned.ts', import.meta.url))
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
@@ -124,7 +125,8 @@ test('an unknown command prints usage with exit 2', () => {
 test('no command prints usage with exit 2', () => {
   const { code, stderr } = owned(fixture('clean'))
   assert.equal(code, 2)
-  assert.equal(stderr, 'usage: owned init\n       owned check [--json]\n')
+  assert.equal(stderr, `${USAGE}\n`)
+  assert.match(stderr, /\n {7}owned audit\n$/)
 })
 
 test('an unknown flag prints usage with exit 2', () => {
