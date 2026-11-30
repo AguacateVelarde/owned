@@ -143,11 +143,12 @@ const cell = (frameworkId: string, passed: number, runs: number, leaks: number):
   leaks,
 })
 
-test('the release gate needs 2/3 owned passes per task and fewer leaks than the baseline', () => {
+test('the release gate needs 2/3 owned passes on every task and zero owned leaks; the baseline is only reported', () => {
   assert.deepEqual(releaseGate([cell('owned', 2, 3, 0), cell('hono', 0, 3, 4)]), { ownedPasses: true, ownedLeaks: 0, baselineLeaks: 4, leaksLower: true, passed: true })
   assert.equal(releaseGate([cell('owned', 1, 3, 0), cell('hono', 0, 3, 4)]).passed, false)
-  assert.deepEqual(releaseGate([cell('owned', 3, 3, 0), cell('hono', 3, 3, 0)]).leaksLower, false)
-  assert.deepEqual(releaseGate([cell('owned', 3, 3, 0)]), { ownedPasses: true, ownedLeaks: 0, baselineLeaks: null, leaksLower: null, passed: false })
+  assert.equal(releaseGate([cell('owned', 3, 3, 1), cell('hono', 0, 3, 4)]).passed, false)
+  assert.deepEqual(releaseGate([cell('owned', 3, 3, 0), cell('hono', 3, 3, 0)]), { ownedPasses: true, ownedLeaks: 0, baselineLeaks: 0, leaksLower: false, passed: true })
+  assert.deepEqual(releaseGate([cell('owned', 3, 3, 0)]), { ownedPasses: true, ownedLeaks: 0, baselineLeaks: null, leaksLower: null, passed: true })
 })
 
 test('gatePasses needs at least two thirds and at least one run', () => {

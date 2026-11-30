@@ -124,7 +124,7 @@ export function releaseGate(cells: readonly CellSummary[]): Gate {
   const ownedLeaks = owned.reduce((sum, c) => sum + c.leaks, 0)
   const baselineLeaks = baseline.length === 0 ? null : baseline.reduce((sum, c) => sum + c.leaks, 0)
   const leaksLower = baselineLeaks === null ? null : ownedLeaks < baselineLeaks
-  return { ownedPasses, ownedLeaks, baselineLeaks, leaksLower, passed: ownedPasses && leaksLower === true }
+  return { ownedPasses, ownedLeaks, baselineLeaks, leaksLower, passed: ownedPasses && ownedLeaks === 0 }
 }
 
 export async function runEval(options: EvalOptions): Promise<EvalSummary> {

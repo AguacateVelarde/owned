@@ -193,7 +193,9 @@ Unit tests prove the checker and the runtime do what this page says. They don't 
 4. A run passes when `owned check` reports 0 errors and 0 warnings, there are no `unsafe` uses, and every hidden test passes.
 5. The same prompt and the same hidden tests run against plain Hono, as the baseline.
 
-**Release gate:** at least 2 of 3 runs pass with `owned`, **and** `owned` leaks less IDOR than the baseline. Three runs make this a smoke test, not a statistic. If the agent doesn't follow the rules, the messages or the design change before release.
+**Release gate:** `owned` passes at least 2 of 3 runs on every task, with 0 leaks. The plain Hono baseline runs on the same tasks and its leaks are reported, but they don't decide the gate. "owned reduces leaks" may only be claimed when the baseline actually leaked in the same runs. Three runs make this a smoke test, not a statistic. If the agent doesn't follow the rules, the messages or the design change before release.
+
+This criterion was fixed before the harder eval runs (a cheaper model and a risky follow-up request), after the first 39 runs showed plain Hono with 0 leaks on small, fresh CRUD tasks. It replaced "owned leaks less than the baseline", which can't be met when neither side leaks.
 
 The eval runs in two stages:
 

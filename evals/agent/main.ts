@@ -130,11 +130,12 @@ function formatCell(cell: CellSummary): string {
 }
 
 function formatGate(gate: Gate): string[] {
-  const leaks = gate.leaksLower === null ? 'baseline not run' : `${gate.leaksLower ? 'yes' : 'no'} (${gate.ownedLeaks} vs ${gate.baselineLeaks ?? 0})`
+  const baseline = gate.baselineLeaks === null ? 'not run' : `${gate.baselineLeaks} (reported, does not decide the gate)`
   return [
     `release gate: ${gate.passed ? 'PASS' : 'FAIL'}`,
     `  owned passes 2/3 runs on every task: ${gate.ownedPasses ? 'yes' : 'no'}`,
-    `  owned leaks less than the baseline: ${leaks}`,
+    `  owned leaks: ${gate.ownedLeaks} (must be 0)`,
+    `  baseline leaks: ${baseline}`,
   ]
 }
 

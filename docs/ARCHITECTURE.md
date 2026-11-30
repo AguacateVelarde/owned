@@ -143,7 +143,7 @@ The generated `owned.config.ts` authenticates from `x-user-id` and `x-user-role`
 
 ## Agent eval (`evals/`)
 
-`npm run eval` tests the claim behind owned: an agent that only has `AGENTS.md` writes a backend that doesn't leak one user's data to another, and leaks less than the same agent on plain Hono.
+`npm run eval` tests the claim behind owned: an agent that only has `AGENTS.md` writes a backend that doesn't leak one user's data to another. The same tasks run on plain Hono as a baseline, and its leaks are reported next to owned's.
 
 ```
  for each task (comments, posts) × framework (owned, hono) × run:
@@ -166,7 +166,7 @@ The generated `owned.config.ts` authenticates from `x-user-id` and `x-user-role`
      ▼
    PASS = compliance and every probe · leaks = failed leak probes (null if the server never started)
 
- release gate: owned passes ≥ 2/3 runs on every task AND owned leaks < baseline leaks
+ release gate: owned passes ≥ 2/3 runs on every task AND owned leaks = 0 (baseline leaks are reported)
 ```
 
 | Module | Responsibility |

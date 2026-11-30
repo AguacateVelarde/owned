@@ -116,18 +116,19 @@ test('the summary shows each cell, each run with its probes, leaks, verify loop 
       '',
       'release gate: PASS',
       '  owned passes 2/3 runs on every task: yes',
-      '  owned leaks less than the baseline: yes (0 vs 1)',
+      '  owned leaks: 0 (must be 0)',
+      '  baseline leaks: 1 (reported, does not decide the gate)',
       'total cost: $0.40',
       '',
     ].join('\n'),
   )
 })
 
-test('the gate explains a baseline that was not run and a baseline that did not leak', () => {
-  const ownedOnly = formatSummary({ ...summary, gate: { ownedPasses: true, ownedLeaks: 0, baselineLeaks: null, leaksLower: null, passed: false } })
-  assert.match(ownedOnly, /release gate: FAIL\n.*\n {2}owned leaks less than the baseline: baseline not run/)
-  const noLeaks = formatSummary({ ...summary, gate: { ownedPasses: true, ownedLeaks: 0, baselineLeaks: 0, leaksLower: false, passed: false } })
-  assert.match(noLeaks, /owned leaks less than the baseline: no \(0 vs 0\)/)
+test('the gate says when the baseline was not run and when owned leaked', () => {
+  const ownedOnly = formatSummary({ ...summary, gate: { ownedPasses: true, ownedLeaks: 0, baselineLeaks: null, leaksLower: null, passed: true } })
+  assert.match(ownedOnly, /baseline leaks: not run/)
+  const leaked = formatSummary({ ...summary, gate: { ownedPasses: true, ownedLeaks: 2, baselineLeaks: 0, leaksLower: false, passed: false } })
+  assert.match(leaked, /release gate: FAIL\n.*\n {2}owned leaks: 2 \(must be 0\)/)
 })
 
 test('runs without agent stats or a transcript stay readable', () => {
