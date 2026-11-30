@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { watch, type FSWatcher } from 'node:fs'
+import { extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const TYPECHECK_ENV = 'OWNED_TYPECHECK'
 
-const BIN = fileURLToPath(new URL('../../bin/owned.ts', import.meta.url))
+const BIN = fileURLToPath(new URL(`../../bin/owned${extname(fileURLToPath(import.meta.url))}`, import.meta.url))
 const DEBOUNCE_MS = 150
 const IGNORED_DIRS = ['node_modules/', '.git/']
 

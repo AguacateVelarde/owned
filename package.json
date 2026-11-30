@@ -1,6 +1,7 @@
 {
   "name": "owned",
   "version": "0.0.0",
+  "private": true,
   "description": "Secure-by-default API framework that AI agents can't get wrong",
   "keywords": [
     "api",
@@ -25,12 +26,11 @@
   "engines": {
     "node": ">=22.18"
   },
-  "files": [
-    "README.md"
-  ],
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.ts",
+    "test:pack": "node scripts/build.ts && node --test \"smoke/**/*.test.ts\"",
     "eval": "node evals/agent-crud.ts"
   },
   "devDependencies": {
@@ -40,5 +40,13 @@
   "dependencies": {
     "hono": "^4.13.22",
     "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.8"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
   }
 }
