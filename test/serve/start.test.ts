@@ -77,3 +77,41 @@ test('without NODE_ENV=test the generated config lets nobody in', async () => {
   assert.equal(response.status, 401)
   await server.stop()
 })
+
+test('owned start rejects a PORT that is not a port', async () => {
+  const server = spawnOwned(notesProject('start-port-'), ['start'], { PORT: 'http' })
+  assert.equal(await server.exited, 2)
+  assert.match(server.output(), /PORT must be a number from 0 to 65535; got http/)
+})
+
+test('owned start and owned dev need a routes/ directory', async () => {
+  const project = notesProject('start-noroutes-')
+  rmSync(join(project, 'routes'), { recursive: true })
+  for (const command of ['start', 'dev']) {
+    const run = spawnOwned(project, [command], { PORT: '0' })
+    assert.equal(await run.exited, 2)
+    assert.match(run.output(), /no routes\/ directory/)
+  }
+})
+
+test('owned start explains a port that is already taken', async () => {
+  const { server, call } = await startNotes('start-taken-')
+  const port = server.output().match(/localhost:(\d+)/)?.[1] ?? ''
+  assert.equal((await call('GET', '/health')).status, 200)
+  const second = spawnOwned(notesProject('start-taken2-'), ['start'], { NODE_ENV: 'test', PORT: port })
+  assert.equal(await second.exited, 1)
+  assert.match(second.output(), new RegExp(`could not listen on port ${port}: .*EADDRINUSE.*; set PORT to a free port`))
+  await server.stop()
+})
+
+test('owned start prints warnings but still boots', async () => {
+  const project = notesProject('start-warn-')
+  writeFileSync(
+    join(project, 'routes', 'me.get.ts'),
+    `import { defineRoute, z } from 'owned'\n\nexport default defineRoute({\n  auth: 'user',\n  input: {},\n  output: z.object({ id: z.string() }),\n  unsafe: { noOwner: 'returns only the caller from ctx.user' },\n  handler: ({ user }) => ({ id: String(user.id) }),\n})\n`,
+  )
+  const server = spawnOwned(project, ['start'], { NODE_ENV: 'test', PORT: '0' })
+  await server.waitFor(/listening on/)
+  assert.match(server.output(), /⚠ routes\/me\.get\.ts {2}\[rule 14 unsafe-used\]/)
+  await server.stop()
+})

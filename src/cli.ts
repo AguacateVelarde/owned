@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs'
-import { basename } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { formatAudit } from './audit/format.ts'
 import { formatHuman, formatJson, plural, summarize, type CheckResult } from './check/format.ts'
 import { runCheck, type CheckOptions, type CheckOutcome } from './check/run.ts'
+import { superviseDev, TYPECHECK_ENV } from './dev/supervisor.ts'
 import { createApp } from './runtime/app.ts'
 import { loadConfig } from './runtime/config.ts'
 import { listen } from './runtime/server.ts'
@@ -15,9 +16,9 @@ export interface Io {
   err: (text: string) => void
 }
 
-export const USAGE = 'usage: owned init\n       owned check [--json]\n       owned audit\n       owned start'
+export const USAGE = 'usage: owned init\n       owned check [--json]\n       owned audit\n       owned dev\n       owned start'
 
-type Command = { kind: 'check'; json: boolean } | { kind: 'init' } | { kind: 'audit' } | { kind: 'start' } | { kind: 'usage-error'; message: string }
+type Command = { kind: 'check'; json: boolean } | { kind: 'init' } | { kind: 'audit' } | { kind: 'start' } | { kind: 'dev' } | { kind: 'usage-error'; message: string }
 
 const EXIT_OK = 0
 const EXIT_VIOLATIONS = 1
@@ -30,7 +31,7 @@ function usageError(message: string): Command {
 export function parseArgs(args: string[]): Command {
   const [command, ...flags] = args
   if (command === undefined) return { kind: 'usage-error', message: USAGE }
-  if (command === 'init' || command === 'audit' || command === 'start') {
+  if (command === 'init' || command === 'audit' || command === 'start' || command === 'dev') {
     const [extra] = flags
     return extra === undefined ? { kind: command } : usageError(`unknown option ${extra}`)
   }
@@ -126,6 +127,20 @@ async function start(io: Io, options: CheckOptions): Promise<number> {
   }
 }
 
+function dev(io: Io): number {
+  if (!existsSync(join(io.cwd, 'routes'))) {
+    io.err(`no routes/ directory in ${io.cwd}; run owned from your project root\n`)
+    return EXIT_USAGE
+  }
+  const supervisor = superviseDev(io.cwd, io)
+  const shutdown = () => {
+    supervisor.stop().then(() => process.exit(EXIT_OK), () => process.exit(EXIT_VIOLATIONS))
+  }
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
+  return EXIT_OK
+}
+
 export async function main(args: string[], io: Io): Promise<number> {
   const command = parseArgs(args)
   if (command.kind === 'usage-error') {
@@ -134,6 +149,7 @@ export async function main(args: string[], io: Io): Promise<number> {
   }
   if (command.kind === 'init') return init(io)
   if (command.kind === 'audit') return audit(io)
-  if (command.kind === 'start') return start(io, { typecheck: false })
+  if (command.kind === 'start') return start(io, { typecheck: process.env[TYPECHECK_ENV] === '1' })
+  if (command.kind === 'dev') return dev(io)
   return check(io, command.json)
 }
