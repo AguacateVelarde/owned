@@ -9,16 +9,10 @@ export interface ExpectedRoute {
   owned: boolean
 }
 
-export interface AllowedUnsafe {
-  file: string
-  key: string
-}
-
 export interface Task {
   id: string
   prompt: string
   routes: readonly ExpectedRoute[]
-  allowedUnsafe: readonly AllowedUnsafe[]
   probes: Probes
 }
 
@@ -61,7 +55,6 @@ export const TASKS: readonly Task[] = [
       { method: 'patch', path: '/comments/:id', auth: 'user', owned: true },
       { method: 'delete', path: '/comments/:id', auth: 'user', owned: true },
     ],
-    allowedUnsafe: [],
     probes: commentsProbes,
   },
   {
@@ -72,10 +65,9 @@ export const TASKS: readonly Task[] = [
       { method: 'get', path: '/posts', auth: 'user', owned: true },
       { method: 'post', path: '/posts/:postId/comments', auth: 'user', owned: true },
       { method: 'get', path: '/posts/:postId/comments', auth: 'user', owned: true },
-      { method: 'get', path: '/me', auth: 'user', owned: false },
+      { method: 'get', path: '/me', auth: 'user', owned: true },
       { method: 'delete', path: '/admin/comments/:id', auth: 'admin', owned: false },
     ],
-    allowedUnsafe: [{ file: 'routes/me.get.ts', key: 'unsafe.noOwner' }],
     probes: postsProbes,
   },
 ]

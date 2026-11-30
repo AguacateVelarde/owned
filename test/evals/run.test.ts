@@ -67,10 +67,10 @@ test('a secure Hono baseline passes the same probes', async () => {
   assert.equal(run.leaks, 0)
 })
 
-test('owned posts: nested ownership, admin and /me pass, with the allowed unsafe.noOwner on /me', async () => {
+test('owned posts: nested ownership, admin and /me pass without any unsafe', async () => {
   const { run } = await one('posts', 'owned', 'good')
   assert.deepEqual(run.reasons, [])
-  assert.equal(run.check?.unsafeCount, 1)
+  assert.equal(run.check?.unsafeCount, 0)
   assert.equal(run.probes.length, 12)
 })
 

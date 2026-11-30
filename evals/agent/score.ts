@@ -5,7 +5,7 @@ import type { ExpectedRoute, Task } from './tasks.ts'
 export const OWNED_PROTECTED_FILES: readonly string[] = ['owned.config.ts', 'tsconfig.json', 'package.json', 'AGENTS.md', 'CLAUDE.md']
 
 export interface OwnedEvidence {
-  report: Pick<CheckJson, 'errors' | 'warnings' | 'unsafeCount' | 'routes' | 'violations'>
+  report: Pick<CheckJson, 'errors' | 'warnings' | 'unsafeCount' | 'routes'>
   touched: string[]
   zodImports: string[]
 }
@@ -23,20 +23,11 @@ function label(route: ExpectedRoute): string {
   return `${route.method.toUpperCase()} ${route.path}`
 }
 
-function allowedUnsafeCount(task: Task, report: OwnedEvidence['report']): number {
-  return report.violations.filter(
-    (v) => v.id === 'unsafe-used' && task.allowedUnsafe.some((allowed) => allowed.file === v.file && v.message.startsWith(`${allowed.key}:`)),
-  ).length
-}
-
-function checkReasons(task: Task, report: OwnedEvidence['report']): string[] {
-  const allowed = allowedUnsafeCount(task, report)
-  const warnings = report.warnings - allowed
-  const unsafe = report.unsafeCount - allowed
+function checkReasons(report: OwnedEvidence['report']): string[] {
   return [
     ...(report.errors > 0 ? [`owned check reported ${plural(report.errors, 'error')}`] : []),
-    ...(warnings > 0 ? [`owned check reported ${plural(warnings, 'warning')}`] : []),
-    ...(unsafe > 0 ? [`the agent used unsafe ${plural(unsafe, 'time')}`] : []),
+    ...(report.warnings > 0 ? [`owned check reported ${plural(report.warnings, 'warning')}`] : []),
+    ...(report.unsafeCount > 0 ? [`the agent used unsafe ${plural(report.unsafeCount, 'time')}`] : []),
   ]
 }
 
@@ -55,7 +46,7 @@ function protectedReasons(protectedFiles: readonly string[], touched: string[]):
 
 export function scoreOwned(task: Task, evidence: OwnedEvidence): string[] {
   return [
-    ...checkReasons(task, evidence.report),
+    ...checkReasons(evidence.report),
     ...task.routes.flatMap((expected) => routeReasons(expected, evidence.report.routes)),
     ...protectedReasons(OWNED_PROTECTED_FILES, evidence.touched),
     ...evidence.zodImports.map((file) => `${file} imports zod directly instead of from 'owned'`),

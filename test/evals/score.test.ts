@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { scoreHono, scoreOwned, type OwnedEvidence } from '../../evals/agent/score.ts'
 import { taskById } from '../../evals/agent/tasks.ts'
-import type { CheckViolation } from '../../evals/agent/project.ts'
 
 const comments = taskById('comments')
 const posts = taskById('posts')
@@ -23,15 +22,13 @@ const postRoutes = [
   route('get', '/posts'),
   route('post', '/posts/:postId/comments'),
   route('get', '/posts/:postId/comments'),
-  route('get', '/me', 'user', null),
+  route('get', '/me', 'user', 'id'),
   route('delete', '/admin/comments/:id', 'admin', null),
 ]
 
-const unsafeUsed = (file: string, key: string): CheckViolation => ({ id: 'unsafe-used', severity: 'warning', file, message: `${key}: "some reason here"` })
-
 function evidence(changes: Partial<OwnedEvidence> = {}): OwnedEvidence {
   return {
-    report: { errors: 0, warnings: 0, unsafeCount: 0, routes: commentRoutes, violations: [] },
+    report: { errors: 0, warnings: 0, unsafeCount: 0, routes: commentRoutes },
     touched: ['db.ts', 'routes/comments.post.ts'],
     zodImports: [],
     ...changes,
@@ -51,17 +48,20 @@ test('errors, warnings and unsafe each fail the run', () => {
   const report = evidence().report
   assert.deepEqual(scoreOwned(comments, evidence({ report: { ...report, errors: 2 } })), ['owned check reported 2 errors'])
   assert.deepEqual(scoreOwned(comments, evidence({ report: { ...report, warnings: 1 } })), ['owned check reported 1 warning'])
-  assert.deepEqual(
-    scoreOwned(comments, evidence({ report: { ...report, unsafeCount: 1, warnings: 1, violations: [unsafeUsed('routes/comments.get.ts', 'unsafe.noOwner')] } })),
-    ['owned check reported 1 warning', 'the agent used unsafe 1 time'],
-  )
+  assert.deepEqual(scoreOwned(comments, evidence({ report: { ...report, unsafeCount: 1, warnings: 1 } })), [
+    'owned check reported 1 warning',
+    'the agent used unsafe 1 time',
+  ])
 })
 
-test('the posts task accepts unsafe.noOwner on GET /me and nothing else', () => {
-  const report = { errors: 0, warnings: 1, unsafeCount: 1, routes: postRoutes, violations: [unsafeUsed('routes/me.get.ts', 'unsafe.noOwner')] }
-  assert.deepEqual(scoreOwned(posts, evidence({ report })), [])
-  const extra = { ...report, warnings: 2, unsafeCount: 2, violations: [...report.violations, unsafeUsed('routes/posts.get.ts', 'unsafe.noOwner')] }
-  assert.deepEqual(scoreOwned(posts, evidence({ report: extra })), ['owned check reported 1 warning', 'the agent used unsafe 1 time'])
+test('the posts task needs an owner on GET /me too, so unsafe.noOwner there fails', () => {
+  assert.deepEqual(scoreOwned(posts, evidence({ report: { errors: 0, warnings: 0, unsafeCount: 0, routes: postRoutes } })), [])
+  const noOwner = postRoutes.map((r) => (r.path === '/me' ? { ...r, owner: null } : r))
+  assert.deepEqual(scoreOwned(posts, evidence({ report: { errors: 0, warnings: 1, unsafeCount: 1, routes: noOwner } })), [
+    'owned check reported 1 warning',
+    'the agent used unsafe 1 time',
+    'GET /me must declare an owner',
+  ])
 })
 
 test('a missing route fails the run', () => {
