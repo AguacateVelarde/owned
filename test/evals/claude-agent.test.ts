@@ -47,7 +47,7 @@ const job = (project: string, prompt = 'x', transcriptPath?: string) => ({
   prompt,
   allowedTools: TOOLS,
   verify: /owned check/,
-  task: 'comments',
+  solution: 'comments',
   framework: 'owned',
   ...(transcriptPath === undefined ? {} : { transcriptPath }),
 })

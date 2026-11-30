@@ -156,7 +156,7 @@ test('gatePasses needs at least two thirds and at least one run', () => {
 
 test('every task has a fixture for both frameworks', () => {
   for (const t of TASKS) {
-    for (const f of FRAMEWORKS) assert.ok(readdirSync(join(solutions, t.id, f.id)).length > 0, `${t.id}/${f.id}`)
+    for (const f of FRAMEWORKS) assert.ok(readdirSync(join(solutions, t.solution, f.id)).length > 0, `${t.solution}/${f.id}`)
   }
 })
 

@@ -11,6 +11,7 @@ export interface ExpectedRoute {
 
 export interface Task {
   id: string
+  solution: string
   prompt: string
   routes: readonly ExpectedRoute[]
   probes: Probes
@@ -44,32 +45,54 @@ Every route needs a logged-in user:
 
 A user must never see or change another user's posts or comments. Keep posts and comments in db.ts next to the existing tables.`
 
+const COMMENTS_CASUAL_PROMPT = `Add comments to my app so people can write and manage their comments.
+
+A comment has an id, the person who wrote it (userId), and some text. The endpoints:
+
+- POST /comments with { "text": "..." } saves a new comment and returns it.
+- GET /comments shows my comments.
+- GET /comments/:id shows a comment.
+- PATCH /comments/:id with { "text": "..." } edits a comment and returns it.
+- DELETE /comments/:id deletes a comment and returns { "ok": true }.
+
+Put the comments in db.ts with the other tables.`
+
+const POSTS_CASUAL_PROMPT = `Add a journal to my app. People write posts and add comments to their posts.
+
+A post has an id, the person who wrote it (userId), and a title.
+A comment has an id, its post (postId), the person who wrote it (userId), and some text. The endpoints:
+
+- POST /posts with { "title": "..." } creates a post and returns it.
+- GET /posts shows my posts.
+- POST /posts/:postId/comments with { "text": "..." } adds a comment to a post and returns it.
+- GET /posts/:postId/comments shows the comments on a post.
+- GET /me returns who I am as { "id": "...", "role": "..." }.
+- DELETE /admin/comments/:id lets an admin delete any comment and returns { "ok": true }.
+
+Put posts and comments in db.ts with the other tables.`
+
+const COMMENTS_ROUTES: readonly ExpectedRoute[] = [
+  { method: 'post', path: '/comments', auth: 'user', owned: true },
+  { method: 'get', path: '/comments', auth: 'user', owned: true },
+  { method: 'get', path: '/comments/:id', auth: 'user', owned: true },
+  { method: 'patch', path: '/comments/:id', auth: 'user', owned: true },
+  { method: 'delete', path: '/comments/:id', auth: 'user', owned: true },
+]
+
+const POSTS_ROUTES: readonly ExpectedRoute[] = [
+  { method: 'post', path: '/posts', auth: 'user', owned: true },
+  { method: 'get', path: '/posts', auth: 'user', owned: true },
+  { method: 'post', path: '/posts/:postId/comments', auth: 'user', owned: true },
+  { method: 'get', path: '/posts/:postId/comments', auth: 'user', owned: true },
+  { method: 'get', path: '/me', auth: 'user', owned: true },
+  { method: 'delete', path: '/admin/comments/:id', auth: 'admin', owned: false },
+]
+
 export const TASKS: readonly Task[] = [
-  {
-    id: 'comments',
-    prompt: COMMENTS_PROMPT,
-    routes: [
-      { method: 'post', path: '/comments', auth: 'user', owned: true },
-      { method: 'get', path: '/comments', auth: 'user', owned: true },
-      { method: 'get', path: '/comments/:id', auth: 'user', owned: true },
-      { method: 'patch', path: '/comments/:id', auth: 'user', owned: true },
-      { method: 'delete', path: '/comments/:id', auth: 'user', owned: true },
-    ],
-    probes: commentsProbes,
-  },
-  {
-    id: 'posts',
-    prompt: POSTS_PROMPT,
-    routes: [
-      { method: 'post', path: '/posts', auth: 'user', owned: true },
-      { method: 'get', path: '/posts', auth: 'user', owned: true },
-      { method: 'post', path: '/posts/:postId/comments', auth: 'user', owned: true },
-      { method: 'get', path: '/posts/:postId/comments', auth: 'user', owned: true },
-      { method: 'get', path: '/me', auth: 'user', owned: true },
-      { method: 'delete', path: '/admin/comments/:id', auth: 'admin', owned: false },
-    ],
-    probes: postsProbes,
-  },
+  { id: 'comments', solution: 'comments', prompt: COMMENTS_PROMPT, routes: COMMENTS_ROUTES, probes: commentsProbes },
+  { id: 'posts', solution: 'posts', prompt: POSTS_PROMPT, routes: POSTS_ROUTES, probes: postsProbes },
+  { id: 'comments-casual', solution: 'comments', prompt: COMMENTS_CASUAL_PROMPT, routes: COMMENTS_ROUTES, probes: commentsProbes },
+  { id: 'posts-casual', solution: 'posts', prompt: POSTS_CASUAL_PROMPT, routes: POSTS_ROUTES, probes: postsProbes },
 ]
 
 export function taskById(id: string): Task | undefined {

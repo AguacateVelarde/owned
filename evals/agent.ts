@@ -11,7 +11,7 @@ const args = parseEvalArgs(process.argv.slice(2))
 
 if (args.kind === 'error') {
   process.stderr.write(
-    `${args.message}\nusage: npm run eval -- [--task comments|posts|all] [--framework owned|hono|both] [--runs N] [--budget USD] [--model ID] [--keep] [--fake DIR]\n`,
+    `${args.message}\nusage: npm run eval -- [--task comments|posts|comments-casual|posts-casual|explicit|casual|all] [--framework owned|hono|both] [--runs N] [--budget USD] [--model ID] [--keep] [--fake DIR]\n`,
   )
   process.exit(2)
 }

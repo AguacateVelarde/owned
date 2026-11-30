@@ -7,7 +7,15 @@ export type EvalArgs =
   | { kind: 'run'; agent: AgentChoice; tasks: string[]; frameworks: string[]; runs: number; keep: boolean }
   | { kind: 'error'; message: string }
 
-const TASK_CHOICES: Record<string, string[]> = { comments: ['comments'], posts: ['posts'], all: ['comments', 'posts'] }
+const TASK_CHOICES: Record<string, string[]> = {
+  comments: ['comments'],
+  posts: ['posts'],
+  'comments-casual': ['comments-casual'],
+  'posts-casual': ['posts-casual'],
+  explicit: ['comments', 'posts'],
+  casual: ['comments-casual', 'posts-casual'],
+  all: ['comments', 'posts', 'comments-casual', 'posts-casual'],
+}
 const FRAMEWORK_CHOICES: Record<string, string[]> = { owned: ['owned'], hono: ['hono'], both: ['owned', 'hono'] }
 
 interface Collected {
@@ -61,7 +69,7 @@ function applyOption(flag: string, value: string | undefined, into: Collected): 
 
 export function parseEvalArgs(args: string[]): EvalArgs {
   const collected: Collected = {
-    tasks: ['comments', 'posts'],
+    tasks: ['comments', 'posts', 'comments-casual', 'posts-casual'],
     frameworks: ['owned', 'hono'],
     runs: 3,
     maxBudgetUsd: 2,

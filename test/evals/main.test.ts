@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { formatSummary, parseEvalArgs } from '../../evals/agent/main.ts'
 import type { EvalSummary, RunResult } from '../../evals/agent/run.ts'
 
-test('defaults: both tasks, both frameworks, 3 runs, $2 per run, claude', () => {
+test('defaults: every task, both frameworks, 3 runs, $2 per run, claude', () => {
   assert.deepEqual(parseEvalArgs([]), {
     kind: 'run',
     agent: { kind: 'claude', maxBudgetUsd: 2, model: undefined },
-    tasks: ['comments', 'posts'],
+    tasks: ['comments', 'posts', 'comments-casual', 'posts-casual'],
     frameworks: ['owned', 'hono'],
     runs: 3,
     keep: false,
@@ -25,13 +25,23 @@ test('a task, a framework, runs, budget, model and keep can be chosen', () => {
   })
 })
 
+test('tasks can be picked by group', () => {
+  const tasks = (flag: string) => {
+    const args = parseEvalArgs(['--task', flag])
+    return args.kind === 'run' ? args.tasks : []
+  }
+  assert.deepEqual(tasks('casual'), ['comments-casual', 'posts-casual'])
+  assert.deepEqual(tasks('explicit'), ['comments', 'posts'])
+  assert.deepEqual(tasks('posts-casual'), ['posts-casual'])
+})
+
 test('--fake runs the fixture solutions instead of claude', () => {
   const args = parseEvalArgs(['--fake', 'test/fixtures/eval-solutions'])
   assert.deepEqual(args.kind === 'run' ? args.agent : undefined, { kind: 'fake', root: 'test/fixtures/eval-solutions' })
 })
 
 test('bad values are usage errors', () => {
-  assert.deepEqual(parseEvalArgs(['--task', 'todos']), { kind: 'error', message: '--task must be one of comments, posts, all' })
+  assert.deepEqual(parseEvalArgs(['--task', 'todos']), { kind: 'error', message: '--task must be one of comments, posts, comments-casual, posts-casual, explicit, casual, all' })
   assert.deepEqual(parseEvalArgs(['--framework', 'express']), { kind: 'error', message: '--framework must be one of owned, hono, both' })
   assert.deepEqual(parseEvalArgs(['--runs', '0']), { kind: 'error', message: '--runs must be a positive integer' })
   assert.deepEqual(parseEvalArgs(['--budget', 'free']), { kind: 'error', message: '--budget must be a positive number of dollars' })

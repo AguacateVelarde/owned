@@ -86,7 +86,7 @@ async function oneRun(task: Task, framework: Framework, index: number, options: 
       prompt: task.prompt,
       allowedTools: framework.allowedTools,
       verify: framework.verify,
-      task: task.id,
+      solution: task.solution,
       framework: framework.id,
       ...(transcriptPath === undefined ? {} : { transcriptPath }),
     })

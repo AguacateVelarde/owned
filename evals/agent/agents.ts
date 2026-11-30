@@ -11,7 +11,7 @@ export interface AgentJob {
   prompt: string
   allowedTools: readonly string[]
   verify: RegExp
-  task: string
+  solution: string
   framework: string
   transcriptPath?: string
 }
@@ -31,8 +31,8 @@ export function fakeAgent(root: string, variants: Record<string, string>): Agent
     name: 'fake',
     run: async (job) => {
       const variant = variants[job.framework]
-      const solution = join(root, job.task, job.framework, variant ?? '')
-      if (variant === undefined || !existsSync(solution)) throw new Error(`no fake solution for ${job.task}/${job.framework}/${variant ?? '?'} in ${root}`)
+      const solution = join(root, job.solution, job.framework, variant ?? '')
+      if (variant === undefined || !existsSync(solution)) throw new Error(`no fake solution for ${job.solution}/${job.framework}/${variant ?? '?'} in ${root}`)
       await cp(solution, job.project, { recursive: true })
       return undefined
     },
