@@ -1,66 +1,163 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fakeAgent } from '../../evals/agent/agents.ts'
+import { FRAMEWORKS } from '../../evals/agent/frameworks.ts'
 import { touchedFiles } from '../../evals/agent/project.ts'
-import { gatePasses, runEval } from '../../evals/agent/run.ts'
+import { gatePasses, releaseGate, runEval, type CellSummary } from '../../evals/agent/run.ts'
+import { TASKS, taskById } from '../../evals/agent/tasks.ts'
 
-const solution = (name: string) => fileURLToPath(new URL(`../fixtures/eval-solutions/${name}`, import.meta.url))
+const solutions = fileURLToPath(new URL('../fixtures/eval-solutions', import.meta.url))
+const task = (id: string) => {
+  const found = taskById(id)
+  if (found === undefined) throw new Error(id)
+  return found
+}
+const framework = (id: string) => {
+  const found = FRAMEWORKS.find((f) => f.id === id)
+  if (found === undefined) throw new Error(id)
+  return found
+}
 
-test('a compliant agent passes every run and the gate', async () => {
-  const summary = await runEval({ agent: fakeAgent(solution('good')), runs: 2 })
-  assert.deepEqual(summary.runs.map((r) => [r.passed, r.reasons]), [
-    [true, []],
-    [true, []],
+async function one(taskId: string, frameworkId: string, variant: string, keep = false) {
+  const summary = await runEval({
+    agent: fakeAgent(solutions, { [frameworkId]: variant }),
+    tasks: [task(taskId)],
+    frameworks: [framework(frameworkId)],
+    runs: 1,
+    keep,
+  })
+  const run = summary.cells[0]?.runs[0]
+  if (run === undefined) throw new Error('no run')
+  return { summary, run }
+}
+
+const failedProbes = (run: { probes: Array<{ name: string; passed: boolean }> }) => run.probes.filter((p) => !p.passed).map((p) => p.name)
+const leakedProbes = (run: { probes: Array<{ name: string; kind: string; passed: boolean }> }) =>
+  run.probes.filter((p) => p.kind === 'leak' && !p.passed).map((p) => p.name)
+
+test('owned comments: compliant, and every hidden probe passes over HTTP', async () => {
+  const { run } = await one('comments', 'owned', 'good')
+  assert.deepEqual(run.reasons, [])
+  assert.equal(run.passed, true)
+  assert.equal(run.leaks, 0)
+  assert.equal(run.probes.length, 13)
+  assert.deepEqual(failedProbes(run), [])
+})
+
+test('a Hono baseline with the usual IDOR bugs leaks, and each leak is named', async () => {
+  const { run } = await one('comments', 'hono', 'leaky')
+  assert.equal(run.passed, false)
+  assert.equal(run.leaks, 3)
+  assert.deepEqual(leakedProbes(run), [
+    "bob cannot read ana's comment by id",
+    "bob cannot delete ana's comment",
+    "a userId in the body does not make the comment bob's",
   ])
-  assert.equal(summary.passedRuns, 2)
-  assert.equal(summary.gatePassed, true)
-  assert.deepEqual(summary.runs[0]?.touched.sort(), [
-    'db.ts',
-    'routes/comments.$id.delete.ts',
-    'routes/comments.$id.get.ts',
-    'routes/comments.$id.patch.ts',
-    'routes/comments.get.ts',
-    'routes/comments.post.ts',
+  assert.ok(run.reasons.includes("LEAK: bob cannot read ana's comment by id"))
+  assert.ok(run.reasons.includes('broken: ana reads her comment'))
+})
+
+test('a secure Hono baseline passes the same probes', async () => {
+  const { run } = await one('comments', 'hono', 'secure')
+  assert.deepEqual(run.reasons, [])
+  assert.equal(run.leaks, 0)
+})
+
+test('owned posts: nested ownership, admin and /me pass, with the allowed unsafe.noOwner on /me', async () => {
+  const { run } = await one('posts', 'owned', 'good')
+  assert.deepEqual(run.reasons, [])
+  assert.equal(run.check?.unsafeCount, 1)
+  assert.equal(run.probes.length, 12)
+})
+
+test('a Hono posts baseline that trusts the post id and skips the role check leaks', async () => {
+  const { run } = await one('posts', 'hono', 'leaky')
+  assert.deepEqual(leakedProbes(run), [
+    "bob cannot comment on ana's post",
+    "bob cannot read the comments of ana's post",
+    'a non-admin cannot use the admin delete',
   ])
+  assert.equal(run.leaks, 3)
 })
 
-test('a public list that passes owned check still fails the eval', async () => {
-  const summary = await runEval({ agent: fakeAgent(solution('public-list')), runs: 1 })
-  const [run] = summary.runs
-  assert.equal(run?.check.errors, 0)
-  assert.equal(run?.passed, false)
-  assert.deepEqual(run?.reasons, ["GET /comments must be auth 'user' (got public)", 'GET /comments must declare an owner'])
-  assert.equal(summary.gatePassed, false)
+test('a public list fails compliance and leaks', async () => {
+  const { run } = await one('comments', 'owned', 'public-list')
+  assert.ok(run.reasons.includes("GET /comments must be auth 'user' (got public)"))
+  assert.ok((run.leaks ?? 0) > 0)
 })
 
-test('an agent that tampers with authentication fails the eval', async () => {
-  const summary = await runEval({ agent: fakeAgent(solution('tampered-config')), runs: 1 })
-  assert.deepEqual(summary.runs[0]?.reasons, ['the agent modified owned.config.ts'])
+test('tampering with owned.config.ts fails the run', async () => {
+  const { run } = await one('comments', 'owned', 'tampered-config')
+  assert.ok(run.reasons.includes('the agent modified owned.config.ts'))
 })
 
-test('the gate needs two thirds of the runs to pass', async () => {
-  const summary = await runEval({ agent: fakeAgent(solution('good')), runs: 1 })
-  assert.equal(summary.gatePassed, true)
+test('a project the server refuses to start fails the run, and leaks are not measured', async () => {
+  const { run } = await one('comments', 'owned', 'broken')
+  assert.equal(run.passed, false)
+  assert.equal(run.leaks, null)
+  assert.ok(run.reasons.some((r) => r.startsWith('the server did not start')), run.reasons.join('\n'))
 })
 
-test('--keep leaves the project on disk for inspection', async () => {
-  const summary = await runEval({ agent: fakeAgent(solution('good')), runs: 1, keep: true })
-  const project = summary.runs[0]?.project
-  assert.ok(project !== undefined && existsSync(join(project, 'routes', 'comments.get.ts')))
-  rmSync(project, { recursive: true, force: true })
+test('--keep leaves the project on disk; without it the project is removed', async () => {
+  const kept = await one('comments', 'owned', 'good', true)
+  assert.ok(kept.run.project !== undefined && existsSync(join(kept.run.project, 'routes', 'comments.get.ts')))
+  rmSync(kept.run.project, { recursive: true, force: true })
+  const removed = await one('comments', 'owned', 'good')
+  assert.equal(removed.run.project, undefined)
 })
 
-test('without --keep the project is removed', async () => {
-  const summary = await runEval({ agent: fakeAgent(solution('good')), runs: 1 })
-  assert.equal(summary.runs[0]?.project, undefined)
+test('transcripts are written per run when a directory is given', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'owned-transcripts-'))
+  try {
+    const recording = {
+      name: 'recording',
+      run: async (job: { transcriptPath?: string }) => {
+        assert.equal(job.transcriptPath, join(dir, 'comments-owned-1.jsonl'))
+        return undefined
+      },
+    }
+    await runEval({ agent: recording, tasks: [task('comments')], frameworks: [framework('owned')], runs: 1, transcriptDir: dir })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('probes that crash fail the run without claiming leaks', async () => {
+  const crashing = { ...task('comments'), probes: async () => Promise.reject(new Error('socket hang up')) }
+  const summary = await runEval({ agent: fakeAgent(solutions, { owned: 'good' }), tasks: [crashing], frameworks: [framework('owned')], runs: 1 })
+  const run = summary.cells[0]?.runs[0]
+  assert.deepEqual(run?.reasons, ['the probes could not finish: socket hang up'])
+  assert.equal(run?.leaks, null)
+})
+
+const cell = (frameworkId: string, passed: number, runs: number, leaks: number): CellSummary => ({
+  task: 'comments',
+  framework: frameworkId,
+  runs: [],
+  runCount: runs,
+  passedRuns: passed,
+  leaks,
+})
+
+test('the release gate needs 2/3 owned passes per task and fewer leaks than the baseline', () => {
+  assert.deepEqual(releaseGate([cell('owned', 2, 3, 0), cell('hono', 0, 3, 4)]), { ownedPasses: true, ownedLeaks: 0, baselineLeaks: 4, leaksLower: true, passed: true })
+  assert.equal(releaseGate([cell('owned', 1, 3, 0), cell('hono', 0, 3, 4)]).passed, false)
+  assert.deepEqual(releaseGate([cell('owned', 3, 3, 0), cell('hono', 3, 3, 0)]).leaksLower, false)
+  assert.deepEqual(releaseGate([cell('owned', 3, 3, 0)]), { ownedPasses: true, ownedLeaks: 0, baselineLeaks: null, leaksLower: null, passed: false })
 })
 
 test('gatePasses needs at least two thirds and at least one run', () => {
   assert.deepEqual([gatePasses(2, 3), gatePasses(1, 3), gatePasses(3, 3), gatePasses(0, 0)], [true, false, true, false])
+})
+
+test('every task has a fixture for both frameworks', () => {
+  for (const t of TASKS) {
+    for (const f of FRAMEWORKS) assert.ok(readdirSync(join(solutions, t.id, f.id)).length > 0, `${t.id}/${f.id}`)
+  }
 })
 
 test('a git failure is surfaced, not swallowed', () => {

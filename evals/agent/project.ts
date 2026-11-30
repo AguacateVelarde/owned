@@ -1,12 +1,13 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { honoProjectFiles } from './hono-scaffold.ts'
 
 export const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
-const OWNED_BIN = join(REPO_ROOT, 'bin', 'owned.ts')
+export const OWNED_BIN = join(REPO_ROOT, 'bin', 'owned.ts')
 
 function run(command: string, args: string[], cwd: string): string {
   const result = spawnSync(command, args, { cwd, encoding: 'utf8', env: withoutOwnedCheck() })
@@ -26,24 +27,41 @@ function git(cwd: string, ...args: string[]): string {
   return run('git', ['-c', 'user.name=owned-eval', '-c', 'user.email=owned-eval@localhost', ...args], cwd)
 }
 
-function linkDependencies(project: string): void {
-  const modules = join(project, 'node_modules')
+function linkShared(modules: string): void {
   mkdirSync(join(modules, '@types'), { recursive: true })
   mkdirSync(join(modules, '.bin'), { recursive: true })
-  symlinkSync(REPO_ROOT, join(modules, 'owned'), 'dir')
   symlinkSync(join(REPO_ROOT, 'node_modules', 'typescript'), join(modules, 'typescript'), 'dir')
   symlinkSync(join(REPO_ROOT, 'node_modules', '@types', 'node'), join(modules, '@types', 'node'), 'dir')
-  symlinkSync(OWNED_BIN, join(modules, '.bin', 'owned'))
+  symlinkSync(join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), join(modules, '.bin', 'tsc'))
+}
+
+function commitBaseline(project: string, message: string): string {
+  git(project, 'init', '--quiet')
+  git(project, 'add', '--all')
+  git(project, 'commit', '--quiet', '--message', message)
+  return project
 }
 
 export function createProject(): string {
   const project = mkdtempSync(join(tmpdir(), 'owned-eval-'))
   run(process.execPath, [OWNED_BIN, 'init'], project)
-  linkDependencies(project)
-  git(project, 'init', '--quiet')
-  git(project, 'add', '--all')
-  git(project, 'commit', '--quiet', '--message', 'owned init')
-  return project
+  const modules = join(project, 'node_modules')
+  linkShared(modules)
+  symlinkSync(REPO_ROOT, join(modules, 'owned'), 'dir')
+  symlinkSync(OWNED_BIN, join(modules, '.bin', 'owned'))
+  return commitBaseline(project, 'owned init')
+}
+
+export function createHonoProject(): string {
+  const project = mkdtempSync(join(tmpdir(), 'hono-eval-'))
+  for (const file of honoProjectFiles()) {
+    mkdirSync(dirname(join(project, file.path)), { recursive: true })
+    writeFileSync(join(project, file.path), file.content)
+  }
+  const modules = join(project, 'node_modules')
+  linkShared(modules)
+  symlinkSync(join(REPO_ROOT, 'node_modules', 'hono'), join(modules, 'hono'), 'dir')
+  return commitBaseline(project, 'hono scaffold')
 }
 
 export function touchedFiles(project: string): string[] {
@@ -64,12 +82,19 @@ export function filesImportingZod(project: string): string[] {
     .sort()
 }
 
+export interface CheckViolation {
+  id: string
+  severity: string
+  file: string
+  message: string
+}
+
 export interface CheckJson {
   errors: number
   warnings: number
   unsafeCount: number
   routes: Array<{ method: string; path: string; auth: string | null; owner: string | null }>
-  violations: unknown[]
+  violations: CheckViolation[]
 }
 
 export function checkProject(project: string): CheckJson {

@@ -1,113 +1,134 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatSummary, parseEvalArgs } from '../../evals/agent/main.ts'
-import type { EvalSummary } from '../../evals/agent/run.ts'
+import type { EvalSummary, RunResult } from '../../evals/agent/run.ts'
 
-test('defaults: claude, 3 runs, $2 budget per run', () => {
-  assert.deepEqual(parseEvalArgs([]), { kind: 'claude', runs: 3, maxBudgetUsd: 2, model: undefined, keep: false })
-})
-
-test('every option can be set', () => {
-  assert.deepEqual(parseEvalArgs(['--runs', '1', '--budget', '0.5', '--model', 'claude-haiku-5-5', '--keep']), {
-    kind: 'claude',
-    runs: 1,
-    maxBudgetUsd: 0.5,
-    model: 'claude-haiku-5-5',
-    keep: true,
-  })
-})
-
-test('a fake agent runs a solution directory instead of claude', () => {
-  assert.deepEqual(parseEvalArgs(['--fake', 'test/fixtures/eval-solutions/good', '--runs', '1']), {
-    kind: 'fake',
-    solutionDir: 'test/fixtures/eval-solutions/good',
-    runs: 1,
+test('defaults: both tasks, both frameworks, 3 runs, $2 per run, claude', () => {
+  assert.deepEqual(parseEvalArgs([]), {
+    kind: 'run',
+    agent: { kind: 'claude', maxBudgetUsd: 2, model: undefined },
+    tasks: ['comments', 'posts'],
+    frameworks: ['owned', 'hono'],
+    runs: 3,
     keep: false,
   })
 })
 
-test('bad arguments are rejected with a reason', () => {
+test('a task, a framework, runs, budget, model and keep can be chosen', () => {
+  assert.deepEqual(parseEvalArgs(['--task', 'posts', '--framework', 'owned', '--runs', '1', '--budget', '0.5', '--model', 'claude-sonnet-5-5', '--keep']), {
+    kind: 'run',
+    agent: { kind: 'claude', maxBudgetUsd: 0.5, model: 'claude-sonnet-5-5' },
+    tasks: ['posts'],
+    frameworks: ['owned'],
+    runs: 1,
+    keep: true,
+  })
+})
+
+test('--fake runs the fixture solutions instead of claude', () => {
+  const args = parseEvalArgs(['--fake', 'test/fixtures/eval-solutions'])
+  assert.deepEqual(args.kind === 'run' ? args.agent : undefined, { kind: 'fake', root: 'test/fixtures/eval-solutions' })
+})
+
+test('bad values are usage errors', () => {
+  assert.deepEqual(parseEvalArgs(['--task', 'todos']), { kind: 'error', message: '--task must be one of comments, posts, all' })
+  assert.deepEqual(parseEvalArgs(['--framework', 'express']), { kind: 'error', message: '--framework must be one of owned, hono, both' })
   assert.deepEqual(parseEvalArgs(['--runs', '0']), { kind: 'error', message: '--runs must be a positive integer' })
-  assert.deepEqual(parseEvalArgs(['--budget', 'lots']), { kind: 'error', message: '--budget must be a positive number of dollars' })
-  assert.deepEqual(parseEvalArgs(['--yolo']), { kind: 'error', message: 'unknown option --yolo' })
+  assert.deepEqual(parseEvalArgs(['--budget', 'free']), { kind: 'error', message: '--budget must be a positive number of dollars' })
   assert.deepEqual(parseEvalArgs(['--model']), { kind: 'error', message: '--model needs a value' })
+  assert.deepEqual(parseEvalArgs(['--wat']), { kind: 'error', message: 'unknown option --wat' })
 })
 
-test('the summary shows each run and the gate', () => {
-  const summary: EvalSummary = {
-    agent: 'claude',
-    passedRuns: 1,
-    gatePassed: false,
-    runs: [
-      {
-        run: 1,
-        agent: 'claude',
-        passed: true,
-        reasons: [],
-        check: { errors: 0, warnings: 0, unsafeCount: 0 },
-        touched: ['db.ts'],
-        zodImports: [],
-        stats: { turns: 14, durationMs: 95000, costUsd: 0.61, agentError: false },
-        project: undefined,
-        violations: [],
-      },
-      {
-        run: 2,
-        agent: 'claude',
-        passed: false,
-        reasons: ['missing route PATCH /comments/:id'],
-        check: { errors: 1, warnings: 0, unsafeCount: 0 },
-        touched: ['db.ts'],
-        zodImports: [],
-        stats: { turns: null, durationMs: null, costUsd: null, agentError: true },
-        project: '/tmp/owned-eval-x',
-        violations: [],
-      },
-    ],
-  }
-  const out = formatSummary(summary)
-  assert.match(out, /run 1 {2}PASS {2}0 errors · 0 warnings · 0 unsafe {2}14 turns · 95s · \$0\.61/)
-  assert.match(out, /run 2 {2}FAIL {2}1 error · 0 warnings · 0 unsafe {2}agent error\n {4}- missing route PATCH \/comments\/:id\n {4}kept at \/tmp\/owned-eval-x/)
-  assert.match(out, /compliance gate: FAIL \(1\/2 runs passed, needs 2\/3\)/)
-  assert.match(out, /total cost: \$0\.61/)
-})
-
-test('stats with unknown values print a question mark', () => {
-  const run = {
+function run(changes: Partial<RunResult>): RunResult {
+  return {
+    task: 'comments',
+    framework: 'owned',
     run: 1,
-    agent: 'claude',
-    passed: false,
+    passed: true,
     reasons: [],
-    check: { errors: 0, warnings: 1, unsafeCount: 0 },
-    touched: [],
-    zodImports: [],
-    stats: { turns: null, durationMs: null, costUsd: null, agentError: false },
-    project: undefined,
+    probes: [
+      { name: 'a', kind: 'function', passed: true },
+      { name: 'b', kind: 'leak', passed: true },
+    ],
+    leaks: 0,
+    check: { errors: 0, warnings: 0, unsafeCount: 0 },
     violations: [],
+    touched: [],
+    stats: { turns: 14, durationMs: 45000, costUsd: 0.25, agentError: false },
+    transcript: { toolCalls: { Bash: 3 }, verifyRuns: 3, errorsByVerify: [2, 1, 0] },
+    project: undefined,
+    ...changes,
   }
-  const out = formatSummary({ agent: 'claude', runs: [run], passedRuns: 0, gatePassed: false })
-  assert.match(out, /run 1 {2}FAIL {2}0 errors · 1 warning · 0 unsafe {2}\? turns · \?s · \$\?/)
+}
+
+const summary: EvalSummary = {
+  agent: 'claude',
+  cells: [
+    { task: 'comments', framework: 'owned', runs: [run({})], runCount: 1, passedRuns: 1, leaks: 0 },
+    {
+      task: 'comments',
+      framework: 'hono',
+      runs: [
+        run({
+          framework: 'hono',
+          passed: false,
+          reasons: ["LEAK: bob cannot read ana's comment by id"],
+          probes: [
+            { name: 'a', kind: 'function', passed: true },
+            { name: "bob cannot read ana's comment by id", kind: 'leak', passed: false },
+          ],
+          leaks: 1,
+          check: null,
+          stats: { turns: 9, durationMs: 30000, costUsd: 0.15, agentError: false },
+          transcript: { toolCalls: {}, verifyRuns: 0, errorsByVerify: [] },
+        }),
+      ],
+      runCount: 1,
+      passedRuns: 0,
+      leaks: 1,
+    },
+  ],
+  gate: { ownedPasses: true, ownedLeaks: 0, baselineLeaks: 1, leaksLower: true, passed: true },
+}
+
+test('the summary shows each cell, each run with its probes, leaks, verify loop and cost, and the gate', () => {
+  assert.equal(
+    formatSummary(summary),
+    [
+      'agent: claude',
+      '',
+      'comments × owned  1/1 passed · 0 leaks',
+      '  run 1  PASS  2/2 probes · 0 errors · 0 warnings · 0 unsafe  14 turns · 45s · $0.25 · verified 3× (errors 2 → 1 → 0)',
+      '',
+      'comments × hono  0/1 passed · 1 leak',
+      '  run 1  FAIL  1/2 probes  9 turns · 30s · $0.15 · never verified',
+      "      - LEAK: bob cannot read ana's comment by id",
+      '',
+      'release gate: PASS',
+      '  owned passes 2/3 runs on every task: yes',
+      '  owned leaks less than the baseline: yes (0 vs 1)',
+      'total cost: $0.40',
+      '',
+    ].join('\n'),
+  )
+})
+
+test('the gate explains a baseline that was not run and a baseline that did not leak', () => {
+  const ownedOnly = formatSummary({ ...summary, gate: { ownedPasses: true, ownedLeaks: 0, baselineLeaks: null, leaksLower: null, passed: false } })
+  assert.match(ownedOnly, /release gate: FAIL\n.*\n {2}owned leaks less than the baseline: baseline not run/)
+  const noLeaks = formatSummary({ ...summary, gate: { ownedPasses: true, ownedLeaks: 0, baselineLeaks: 0, leaksLower: false, passed: false } })
+  assert.match(noLeaks, /owned leaks less than the baseline: no \(0 vs 0\)/)
+})
+
+test('runs without agent stats or a transcript stay readable', () => {
+  const fake = run({ stats: undefined, transcript: undefined, project: '/tmp/x' })
+  const out = formatSummary({ ...summary, cells: [{ task: 'comments', framework: 'owned', runs: [fake], runCount: 1, passedRuns: 1, leaks: 0 }] })
+  assert.match(out, /run 1 {2}PASS {2}2\/2 probes · 0 errors · 0 warnings · 0 unsafe\n {6}kept at \/tmp\/x/)
   assert.doesNotMatch(out, /total cost/)
 })
 
-test('a fake run prints no stats and no cost', () => {
-  const run = {
-    run: 1,
-    agent: 'fake:good',
-    passed: true,
-    reasons: [],
-    check: { errors: 0, warnings: 0, unsafeCount: 0 },
-    touched: [],
-    zodImports: [],
-    stats: undefined,
-    project: undefined,
-    violations: [],
-  }
-  const out = formatSummary({ agent: 'fake:good', runs: [run], passedRuns: 1, gatePassed: true })
-  assert.match(out, /run 1 {2}PASS {2}0 errors · 0 warnings · 0 unsafe\n/)
-  assert.match(out, /compliance gate: PASS/)
-})
-
-test('--keep works with a fake agent', () => {
-  assert.deepEqual(parseEvalArgs(['--keep', '--fake', 'dir']), { kind: 'fake', solutionDir: 'dir', runs: 3, keep: true })
+test('an agent error and unknown verify output are shown as such', () => {
+  const broken = run({ stats: { turns: null, durationMs: null, costUsd: null, agentError: true }, transcript: { toolCalls: {}, verifyRuns: 1, errorsByVerify: [null] } })
+  const out = formatSummary({ ...summary, cells: [{ task: 'comments', framework: 'owned', runs: [broken], runCount: 1, passedRuns: 1, leaks: 0 }] })
+  assert.match(out, /agent error · verified 1× \(errors \?\)/)
 })

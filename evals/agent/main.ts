@@ -1,15 +1,18 @@
-import type { AgentStats } from './agents.ts'
-import type { EvalSummary, RunResult } from './run.ts'
+import type { AgentStats, TranscriptSummary } from './agents.ts'
+import type { CellSummary, EvalSummary, Gate, RunResult } from './run.ts'
+
+export type AgentChoice = { kind: 'claude'; maxBudgetUsd: number; model: string | undefined } | { kind: 'fake'; root: string }
 
 export type EvalArgs =
-  | { kind: 'claude'; runs: number; maxBudgetUsd: number; model: string | undefined; keep: boolean }
-  | { kind: 'fake'; solutionDir: string; runs: number; keep: boolean }
+  | { kind: 'run'; agent: AgentChoice; tasks: string[]; frameworks: string[]; runs: number; keep: boolean }
   | { kind: 'error'; message: string }
 
-const DEFAULT_RUNS = 3
-const DEFAULT_BUDGET_USD = 2
+const TASK_CHOICES: Record<string, string[]> = { comments: ['comments'], posts: ['posts'], all: ['comments', 'posts'] }
+const FRAMEWORK_CHOICES: Record<string, string[]> = { owned: ['owned'], hono: ['hono'], both: ['owned', 'hono'] }
 
 interface Collected {
+  tasks: string[]
+  frameworks: string[]
   runs: number
   maxBudgetUsd: number
   model: string | undefined
@@ -27,8 +30,18 @@ function positiveNumber(value: string | undefined): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined
 }
 
+function choice(flag: string, choices: Record<string, string[]>, value: string | undefined): string[] | string {
+  const picked = value === undefined ? undefined : choices[value]
+  return picked ?? `${flag} must be one of ${Object.keys(choices).join(', ')}`
+}
+
 function applyOption(flag: string, value: string | undefined, into: Collected): string | undefined {
-  if (flag === '--runs') {
+  if (flag === '--task' || flag === '--framework') {
+    const picked = choice(flag, flag === '--task' ? TASK_CHOICES : FRAMEWORK_CHOICES, value)
+    if (typeof picked === 'string') return picked
+    if (flag === '--task') into.tasks = picked
+    else into.frameworks = picked
+  } else if (flag === '--runs') {
     const runs = positiveInteger(value)
     if (runs === undefined) return '--runs must be a positive integer'
     into.runs = runs
@@ -47,7 +60,15 @@ function applyOption(flag: string, value: string | undefined, into: Collected): 
 }
 
 export function parseEvalArgs(args: string[]): EvalArgs {
-  const collected: Collected = { runs: DEFAULT_RUNS, maxBudgetUsd: DEFAULT_BUDGET_USD, model: undefined, fake: undefined, keep: false }
+  const collected: Collected = {
+    tasks: ['comments', 'posts'],
+    frameworks: ['owned', 'hono'],
+    runs: 3,
+    maxBudgetUsd: 2,
+    model: undefined,
+    fake: undefined,
+    keep: false,
+  }
   for (let i = 0; i < args.length; i++) {
     const flag = args[i] ?? ''
     if (flag === '--keep') {
@@ -58,34 +79,60 @@ export function parseEvalArgs(args: string[]): EvalArgs {
     if (problem !== undefined) return { kind: 'error', message: problem }
     i++
   }
-  if (collected.fake !== undefined) {
-    return { kind: 'fake', solutionDir: collected.fake, runs: collected.runs, keep: collected.keep }
-  }
-  return { kind: 'claude', runs: collected.runs, maxBudgetUsd: collected.maxBudgetUsd, model: collected.model, keep: collected.keep }
+  const agent: AgentChoice =
+    collected.fake === undefined
+      ? { kind: 'claude', maxBudgetUsd: collected.maxBudgetUsd, model: collected.model }
+      : { kind: 'fake', root: collected.fake }
+  return { kind: 'run', agent, tasks: collected.tasks, frameworks: collected.frameworks, runs: collected.runs, keep: collected.keep }
 }
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
-function formatStats(stats: AgentStats | undefined): string {
-  if (stats === undefined) return ''
-  if (stats.agentError) return 'agent error'
+function formatStats(stats: AgentStats | undefined): string[] {
+  if (stats === undefined) return []
+  if (stats.agentError) return ['agent error']
   const seconds = stats.durationMs === null ? '?' : String(Math.round(stats.durationMs / 1000))
   const cost = stats.costUsd === null ? '?' : stats.costUsd.toFixed(2)
-  return `${stats.turns ?? '?'} turns · ${seconds}s · $${cost}`
+  return [`${stats.turns ?? '?'} turns`, `${seconds}s`, `$${cost}`]
+}
+
+function formatVerify(transcript: TranscriptSummary | undefined): string[] {
+  if (transcript === undefined) return []
+  if (transcript.verifyRuns === 0) return ['never verified']
+  const errors = transcript.errorsByVerify.map((e) => (e === null ? '?' : String(e))).join(' → ')
+  return [`verified ${transcript.verifyRuns}× (errors ${errors})`]
 }
 
 function formatRun(run: RunResult): string {
-  const counts = `${plural(run.check.errors, 'error')} · ${plural(run.check.warnings, 'warning')} · ${run.check.unsafeCount} unsafe`
-  const head = [`run ${run.run}`, run.passed ? 'PASS' : 'FAIL', counts, formatStats(run.stats)].filter((p) => p !== '').join('  ')
-  const details = [...run.reasons.map((reason) => `    - ${reason}`), ...(run.project === undefined ? [] : [`    kept at ${run.project}`])]
-  return [head, ...details].join('\n')
+  const passedProbes = run.probes.filter((p) => p.passed).length
+  const checkCounts = run.check === null ? [] : [plural(run.check.errors, 'error'), plural(run.check.warnings, 'warning'), `${run.check.unsafeCount} unsafe`]
+  const evidence = [`${passedProbes}/${run.probes.length} probes`, ...checkCounts].join(' · ')
+  const agent = [...formatStats(run.stats), ...formatVerify(run.transcript)].join(' · ')
+  const head = [`  run ${run.run}`, run.passed ? 'PASS' : 'FAIL', evidence, agent].filter((p) => p !== '').join('  ')
+  const reasons = run.reasons.map((reason) => `      - ${reason.split('\n').join('\n        ')}`)
+  const kept = run.project === undefined ? [] : [`      kept at ${run.project}`]
+  return [head, ...reasons, ...kept].join('\n')
+}
+
+function formatCell(cell: CellSummary): string {
+  const head = `${cell.task} × ${cell.framework}  ${cell.passedRuns}/${cell.runCount} passed · ${plural(cell.leaks, 'leak')}`
+  return [head, ...cell.runs.map(formatRun)].join('\n')
+}
+
+function formatGate(gate: Gate): string[] {
+  const leaks = gate.leaksLower === null ? 'baseline not run' : `${gate.leaksLower ? 'yes' : 'no'} (${gate.ownedLeaks} vs ${gate.baselineLeaks ?? 0})`
+  return [
+    `release gate: ${gate.passed ? 'PASS' : 'FAIL'}`,
+    `  owned passes 2/3 runs on every task: ${gate.ownedPasses ? 'yes' : 'no'}`,
+    `  owned leaks less than the baseline: ${leaks}`,
+  ]
 }
 
 export function formatSummary(summary: EvalSummary): string {
-  const gate = `compliance gate: ${summary.gatePassed ? 'PASS' : 'FAIL'} (${summary.passedRuns}/${summary.runs.length} runs passed, needs 2/3)`
-  const costs = summary.runs.map((r) => r.stats?.costUsd).filter((c): c is number => typeof c === 'number')
+  const costs = summary.cells.flatMap((c) => c.runs.map((r) => r.stats?.costUsd)).filter((c): c is number => typeof c === 'number')
   const total = costs.length === 0 ? [] : [`total cost: $${costs.reduce((a, b) => a + b, 0).toFixed(2)}`]
-  return [`agent: ${summary.agent}`, '', ...summary.runs.map(formatRun), '', gate, ...total].join('\n') + '\n'
+  const cells = summary.cells.flatMap((cell) => [formatCell(cell), ''])
+  return [`agent: ${summary.agent}`, '', ...cells, ...formatGate(summary.gate), ...total].join('\n') + '\n'
 }

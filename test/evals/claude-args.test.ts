@@ -1,13 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { claudeArgs, parseClaudeResult } from '../../evals/agent/agents.ts'
+import { claudeArgs } from '../../evals/agent/agents.ts'
 
-const args = claudeArgs('build comments', { maxBudgetUsd: 2 })
+const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash(npx owned check:*)']
+const args = claudeArgs('build comments', TOOLS, { maxBudgetUsd: 2 })
 
-test('claude runs headless with a JSON result', () => {
+test('claude runs headless and streams every step as JSON', () => {
   assert.equal(args[0], '-p')
   assert.equal(args[args.length - 1], 'build comments')
-  assert.deepEqual(args.slice(args.indexOf('--output-format'), args.indexOf('--output-format') + 2), ['--output-format', 'json'])
+  assert.deepEqual(args.slice(args.indexOf('--output-format'), args.indexOf('--output-format') + 2), ['--output-format', 'stream-json'])
+  assert.ok(args.includes('--verbose'))
 })
 
 test('claude is sandboxed: project settings only, no MCP servers, no session saved, capped budget', () => {
@@ -17,31 +19,20 @@ test('claude is sandboxed: project settings only, no MCP servers, no session sav
   assert.deepEqual(args.slice(args.indexOf('--max-budget-usd'), args.indexOf('--max-budget-usd') + 2), ['--max-budget-usd', '2'])
 })
 
-test('claude may only read, write files and run owned check', () => {
+test('claude may only use the tools the framework allows', () => {
   const start = args.indexOf('--allowedTools') + 1
-  const tools = args.slice(start, args.indexOf('--', start))
-  assert.deepEqual(tools, ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash(npx owned check:*)'])
+  assert.deepEqual(args.slice(start, args.indexOf('--', start)), TOOLS)
   assert.ok(!args.includes('--dangerously-skip-permissions'))
   assert.ok(!args.includes('bypassPermissions'))
 })
 
 test('the prompt is passed after -- so it cannot be read as a flag', () => {
-  const dashed = claudeArgs('--help', { maxBudgetUsd: 1 })
-  assert.equal(dashed[0], '-p')
+  const dashed = claudeArgs('--help', TOOLS, { maxBudgetUsd: 1 })
   assert.equal(dashed[dashed.length - 1], '--help')
   assert.equal(dashed[dashed.length - 2], '--')
 })
 
 test('the model can be chosen', () => {
-  const withModel = claudeArgs('x', { maxBudgetUsd: 1, model: 'claude-sonnet-5-5' })
+  const withModel = claudeArgs('x', TOOLS, { maxBudgetUsd: 1, model: 'claude-sonnet-5-5' })
   assert.deepEqual(withModel.slice(withModel.indexOf('--model'), withModel.indexOf('--model') + 2), ['--model', 'claude-sonnet-5-5'])
-})
-
-test('the JSON result is turned into run stats', () => {
-  const stats = parseClaudeResult(JSON.stringify({ num_turns: 12, duration_ms: 90000, total_cost_usd: 0.42, is_error: false }))
-  assert.deepEqual(stats, { turns: 12, durationMs: 90000, costUsd: 0.42, agentError: false })
-})
-
-test('an unreadable result is reported, not hidden', () => {
-  assert.deepEqual(parseClaudeResult('not json'), { turns: null, durationMs: null, costUsd: null, agentError: true })
 })

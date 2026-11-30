@@ -36,14 +36,31 @@ fs.writeFileSync('seen.json', JSON.stringify({
   ownedCheck: process.env.OWNED_CHECK ?? null,
   claudeCode: process.env.CLAUDECODE ?? null,
 }))
-process.stdout.write(JSON.stringify({ num_turns: 7, duration_ms: 42000, total_cost_usd: 0.33, is_error: false }))
+process.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npx owned check --json' } }] } }) + '\\n')
+process.stdout.write(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: '{"errors":2}' }] } }) + '\\n')
+process.stdout.write(JSON.stringify({ type: 'result', num_turns: 7, duration_ms: 42000, total_cost_usd: 0.33, is_error: false }) + '\\n')
 `
+
+const TOOLS = ['Read', 'Bash(npx owned check:*)']
+const job = (project: string, prompt = 'x', transcriptPath?: string) => ({
+  project,
+  prompt,
+  allowedTools: TOOLS,
+  verify: /owned check/,
+  task: 'comments',
+  framework: 'owned',
+  ...(transcriptPath === undefined ? {} : { transcriptPath }),
+})
+const result = (stats: Record<string, unknown>) => `process.stdout.write(JSON.stringify({ type: 'result', ...${JSON.stringify(stats)} }))`
 
 test(
   'claudeAgent runs claude in the project with a clean environment and reads its stats',
   withFakeClaude(RECORDING_CLAUDE, async (_bin, workDir) => {
-    const stats = await claudeAgent({ maxBudgetUsd: 1.5 }).run(workDir, 'build comments')
-    assert.deepEqual(stats, { turns: 7, durationMs: 42000, costUsd: 0.33, agentError: false })
+    const transcriptPath = join(workDir, 'run.jsonl')
+    const outcome = await claudeAgent({ maxBudgetUsd: 1.5 }).run(job(workDir, 'build comments', transcriptPath))
+    assert.deepEqual(outcome?.stats, { turns: 7, durationMs: 42000, costUsd: 0.33, agentError: false })
+    assert.deepEqual(outcome?.transcript, { toolCalls: { Bash: 1 }, verifyRuns: 1, errorsByVerify: [2] })
+    assert.equal(readFileSync(transcriptPath, 'utf8').trim().split('\n').length, 3)
     const seen = JSON.parse(readFileSync(join(workDir, 'seen.json'), 'utf8')) as {
       args: string[]
       cwd: string
@@ -52,6 +69,7 @@ test(
     }
     assert.equal(seen.args.at(-1), 'build comments')
     assert.ok(seen.args.includes('1.5'))
+    assert.ok(seen.args.includes('Bash(npx owned check:*)'))
     assert.match(seen.cwd, /owned-fake-work-/)
     assert.equal(seen.ownedCheck, null)
     assert.equal(seen.claudeCode, null)
@@ -61,7 +79,7 @@ test(
 test(
   'a claude process that crashes is an agent error, not a pass',
   withFakeClaude('process.exit(3)', async (_bin, workDir) => {
-    assert.deepEqual(await claudeAgent({ maxBudgetUsd: 1 }).run(workDir, 'x'), {
+    assert.deepEqual((await claudeAgent({ maxBudgetUsd: 1 }).run(job(workDir)))?.stats, {
       turns: null,
       durationMs: null,
       costUsd: null,
@@ -77,8 +95,8 @@ test('a missing claude binary is an agent error and leaves no timer behind', asy
   process.env.PATH = mkdtempSync(join(tmpdir(), 'owned-empty-path-'))
   try {
     const before = activeTimers()
-    const stats = await claudeAgent({ maxBudgetUsd: 1 }).run(tmpdir(), 'x')
-    assert.equal(stats?.agentError, true)
+    const outcome = await claudeAgent({ maxBudgetUsd: 1 }).run(job(tmpdir()))
+    assert.equal(outcome?.stats.agentError, true)
     assert.equal(activeTimers(), before)
   } finally {
     rmSync(process.env.PATH, { recursive: true, force: true })
@@ -90,8 +108,8 @@ test(
   'a claude that never finishes is stopped at the timeout and counted as an agent error',
   withFakeClaude('setInterval(() => {}, 1000)', async (_bin, workDir) => {
     const started = Date.now()
-    const stats = await claudeAgent({ maxBudgetUsd: 1, timeoutMs: 300 }).run(workDir, 'x')
-    assert.equal(stats?.agentError, true)
+    const outcome = await claudeAgent({ maxBudgetUsd: 1, timeoutMs: 300 }).run(job(workDir))
+    assert.equal(outcome?.stats.agentError, true)
     assert.ok(Date.now() - started < 5000)
   }),
 )
@@ -99,9 +117,9 @@ test(
 test(
   'a claude that fails after printing its result keeps the stats and is an agent error',
   withFakeClaude(
-    "process.stdout.write(JSON.stringify({ num_turns: 30, duration_ms: 600000, total_cost_usd: 2.01, is_error: true })); process.exit(1)",
+    `${result({ num_turns: 30, duration_ms: 600000, total_cost_usd: 2.01, is_error: true })}; process.exit(1)`,
     async (_bin, workDir) => {
-      assert.deepEqual(await claudeAgent({ maxBudgetUsd: 2 }).run(workDir, 'x'), {
+      assert.deepEqual((await claudeAgent({ maxBudgetUsd: 2 }).run(job(workDir)))?.stats, {
         turns: 30,
         durationMs: 600000,
         costUsd: 2.01,
@@ -114,9 +132,9 @@ test(
 test(
   'a non-zero exit is an agent error even if the result claims success',
   withFakeClaude(
-    "process.stdout.write(JSON.stringify({ num_turns: 3, duration_ms: 1000, total_cost_usd: 0.1, is_error: false })); process.exit(2)",
+    `${result({ num_turns: 3, duration_ms: 1000, total_cost_usd: 0.1, is_error: false })}; process.exit(2)`,
     async (_bin, workDir) => {
-      assert.equal((await claudeAgent({ maxBudgetUsd: 2 }).run(workDir, 'x'))?.agentError, true)
+      assert.equal((await claudeAgent({ maxBudgetUsd: 2 }).run(job(workDir)))?.stats.agentError, true)
     },
   ),
 )
