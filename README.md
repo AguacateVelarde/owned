@@ -8,7 +8,7 @@
 
 Every route declares a **contract**: who can call it, what it accepts, what it returns, and which field says who owns the data. `owned` checks that contract before the code runs and enforces it on every request. Insecure routes are hard to write and easy to spot, even when neither the human nor the agent knows anything about security.
 
-> **Status: preview, `0.1.0` [on npm](https://www.npmjs.com/package/owned).** `owned init`, `owned check`, `owned audit`, `owned dev` and `owned start` all work, and the runtime enforces every contract on every request. v1 comes after the release gate: an eval where hidden HTTP tests check whether an agent's backend leaks data between users, with `owned` and with plain Hono. Expect breaking changes before then. See [Status](#status), and [How owned works when v1 is finished](docs/HOW-IT-WORKS.md) for the full design.
+> **Status: preview, `0.2.0` [on npm](https://www.npmjs.com/package/owned).** `owned init`, `owned check`, `owned audit`, `owned dev` and `owned start` all work, and the runtime enforces every contract on every request. Its release gate (hidden HTTP tests that check whether an agent's backend leaks data between users) passes: 0 leaks in 87 runs ([evidence](docs/EVIDENCE.md)). Expect breaking changes before 1.0. See [Status](#status), and [How owned works when v1 is finished](docs/HOW-IT-WORKS.md) for the full design.
 
 ---
 
@@ -24,6 +24,19 @@ When an agent writes an API in Express, Nest or Fastify, the same things go wron
 The most common flaw in agent-built apps is **broken authorization**, especially missing ownership checks (IDOR): user A can read or delete user B's data by changing an id in the URL. Static scanners for Express can't catch it, because an Express route never declares who owns what.
 
 `owned` makes the route declare it. The checker can then verify it exactly, without guessing, and the framework can enforce it.
+
+## Evidence
+
+In 87 runs where Claude Code built the same backends with owned and with plain Hono, owned never let one user reach another user's data. Plain Hono leaked 10 times, all with the cheaper model (Claude Haiku), on a nested route that trusted the post id from the URL. With the default model, plain Hono was just as safe and about 30% cheaper to build.
+
+| Same project, Claude Haiku | `npx owned init` | `npm create hono` |
+|---|---|---|
+| runs passed | 6/6 | 3/6 |
+| leaks between users | 0 | 4 |
+| bad input rejected, unknown route 404 | 24/24 | 20/24 |
+| lines the agent wrote per run | 80 | 124 |
+
+Three runs per setup make this a smoke test, not a statistic. The full numbers, the method and the caveats are in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## Quick start
 
@@ -384,7 +397,7 @@ This table is generated from the same source as the checker, and a test fails if
 | Typed `defineRoute` / `defineConfig` | ✅ done |
 | `owned init` + generated `AGENTS.md` | ✅ done |
 | Agent compliance eval (`npm run eval`): Claude Code builds a comments CRUD from `AGENTS.md` alone, scored on `owned check`, `auth`/`owner` per route and untouched protected files | ✅ done · first real run passed (0 errors, 0 warnings, 0 unsafe, $0.25) |
-| Hidden HTTP ownership probes + plain-Hono baseline, on two tasks (`npm run eval`) | ✅ harness done · ⏳ real runs. This gates v1. |
+| Hidden HTTP ownership probes + plain-Hono baseline (`npm run eval`, `npm run compare`) | ✅ done · 87 real runs, owned 0 leaks, gate passed ([evidence](docs/EVIDENCE.md)) |
 | Runtime pipeline on Hono (auth → input → load → owner → handler → strip), file-based loader | ✅ done |
 | `owned dev` / `owned start` (refuse to boot when the check fails) | ✅ done |
 | `owned audit`: a security report a human can read in 10 seconds | ✅ done |
