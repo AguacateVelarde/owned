@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { analyzeRoute, analyzeRouteFile } from '../contract/analyze.ts'
 import type { Violation } from '../contract/rules.ts'
 import type { Auth } from '../types.ts'
-import type { CheckResult, RouteSummary } from './format.ts'
+import type { Exposure } from '../contract/exposure.ts'
+import type { CheckedRoute, CheckResult } from './format.ts'
 import { translateLoadError, type LoadFailure } from './load-error.ts'
 import { runTypecheck } from './typecheck.ts'
 
@@ -41,24 +42,26 @@ async function loadDefaultExport(path: string): Promise<Loaded> {
 interface Declared {
   auth: Auth | undefined
   owner: string | undefined
+  exposure: Exposure | undefined
 }
 
-const UNKNOWN: Declared = { auth: undefined, owner: undefined }
+const UNKNOWN: Declared = { auth: undefined, owner: undefined, exposure: undefined }
 
-async function checkFile(root: string, routesDir: string, file: string): Promise<{ summary?: RouteSummary; violations: Violation[] }> {
+async function checkFile(root: string, routesDir: string, file: string): Promise<{ summary?: CheckedRoute; violations: Violation[] }> {
   const fileAnalysis = analyzeRouteFile(file)
   const location = `routes/${file}`
   const report = (found: Violation[], declared: Declared) => {
     const violations = found.map((v) => ({ ...v, file: location }))
     const { route, shape } = fileAnalysis
     if (route === undefined || shape === undefined) return { violations }
-    const summary: RouteSummary = {
+    const summary: CheckedRoute = {
       file: location,
       method: route.method,
       path: route.path,
       shape,
       auth: declared.auth ?? null,
       owner: declared.owner ?? null,
+      exposure: declared.exposure ?? null,
     }
     return { summary, violations }
   }
@@ -77,7 +80,7 @@ export async function runCheck(root: string): Promise<CheckOutcome> {
   const routesDir = join(root, 'routes')
   if (!existsSync(routesDir)) return { kind: 'no-routes', routesDir }
 
-  const routes: RouteSummary[] = []
+  const routes: CheckedRoute[] = []
   const violations: Violation[] = []
   for (const file of await listRouteFiles(routesDir)) {
     const checked = await checkFile(root, routesDir, file)
