@@ -141,6 +141,14 @@ Type behavior is pinned by `test/types.test.ts`. It compiles `test/types/positiv
 
 The generated `owned.config.ts` authenticates from `x-user-id` and `x-user-role` only when `NODE_ENV=test`, and returns `null` otherwise. The safe default is that nobody is logged in until real authentication is written. The end-to-end test generates a project, adds every `AGENTS.md` template as a route, and requires `owned check` (including `tsc`) to report 0 errors and 0 warnings.
 
+## Agent Skill and Claude Code plugin (`plugins/owned/`, `.claude-plugin/`)
+
+- `renderGuide(templates)` in `src/init/agents-md.ts` is the one source of the workflow, code rules, auth, route shapes, templates and rules table. `renderAgentsMd` (written by `owned init`) and `renderSkill` (`src/init/skill.ts`) both wrap it, so the skill and `AGENTS.md` can't disagree.
+- `npm run build:skill` writes `plugins/owned/skills/owned/SKILL.md` in the [Agent Skills](https://agentskills.io/specification.md) format: `name`, a `description` that says when to use it, `license`. A test fails if the committed file differs from the generator, or if the frontmatter breaks the spec limits.
+- The repo root holds `.claude-plugin/marketplace.json` (Claude Code marketplace `owned`). It points at the plugin in `plugins/owned/` and lists its skill path. That list is also how `npx skills add AguacateVelarde/owned` finds the skill.
+- The plugin lives in its own folder because a plugin rooted at the repo would also publish the repo's `bin/` as plugin executables, and `bin/owned.ts` only runs inside this repo.
+- `plugin.json` and the marketplace entry carry the package version, and a test keeps them equal to `package.json`. Bump all three together (the test makes that impossible to forget).
+
 ## Agent eval (`evals/`)
 
 `npm run eval` tests the claim behind owned: an agent that only has `AGENTS.md` writes a backend that doesn't leak one user's data to another. The same tasks run on plain Hono as a baseline, and its leaks are reported next to owned's.

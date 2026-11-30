@@ -35,6 +35,18 @@ npx owned check
 NODE_ENV=test npx owned dev
 ```
 
+### Use it from your AI coding tool
+
+owned ships an [Agent Skill](https://agentskills.io), so your agent reaches for owned when you ask for a backend, and follows its rules without being told.
+
+| Tool | Install |
+|---|---|
+| Claude Code | `/plugin install owned --marketplace AguacateVelarde/owned` (Claude Code 2.1.275+), or `/plugin marketplace add AguacateVelarde/owned` then `/plugin install owned@owned` |
+| Cursor, Codex, Gemini CLI, GitHub Copilot, Windsurf, Cline and other tools that read Agent Skills | `npx skills add AguacateVelarde/owned --skill owned` (add `-a cursor`, `-a codex`, ... to pick the tool) |
+| Lovable, Replit and other tools that read `AGENTS.md` | `npx owned init` writes `AGENTS.md` with the same rules |
+
+The skill and `AGENTS.md` are generated from the same source, so they always say the same thing.
+
 Then point your agent at the project. `owned init` writes an `AGENTS.md` (and a `CLAUDE.md` that points to it) telling the agent exactly how to write routes and to keep running `npx owned check --json` until it reports 0 errors and 0 warnings.
 
 Requires **Node ≥ 22.18**. `owned` uses Node's built-in TypeScript type stripping, so there is no `tsx` and no build step for your code.

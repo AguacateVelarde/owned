@@ -1,0 +1,19 @@
+{
+  "name": "owned",
+  "version": "0.1.0",
+  "description": "Secure-by-default backends for AI coding agents: every route declares who owns the data, owned check verifies it, the runtime enforces it.",
+  "author": {
+    "name": "Leonardo Velarde"
+  },
+  "homepage": "https://github.com/AguacateVelarde/owned",
+  "repository": "https://github.com/AguacateVelarde/owned",
+  "license": "MIT",
+  "keywords": [
+    "api",
+    "backend",
+    "security",
+    "authorization",
+    "hono",
+    "typescript"
+  ]
+}

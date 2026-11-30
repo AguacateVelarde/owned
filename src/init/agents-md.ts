@@ -18,7 +18,11 @@ export function renderAgentsMd(templates: readonly RouteTemplate[]): string {
 
 This project uses owned. Every route declares a contract (who can call it, what it takes, what it returns, and who owns the data) and owned enforces it. Follow these rules exactly.
 
-## How to work
+${renderGuide(templates)}`
+}
+
+export function renderGuide(templates: readonly RouteTemplate[]): string {
+  return `## How to work
 
 1. One file per route in \`routes/\`:
 ${VALID_PATTERNS.map((p) => `   - ${p}`).join('\n')}
