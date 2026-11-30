@@ -1,6 +1,6 @@
 {
   "name": "owned",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Secure-by-default backends for AI coding agents: every route declares who owns the data, owned check verifies it, the runtime enforces it.",
   "author": {
     "name": "Leonardo Velarde"
