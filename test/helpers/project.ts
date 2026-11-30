@@ -62,10 +62,14 @@ export function spawnOwned(cwd: string, args: string[], env: Record<string, stri
   }
   child.stdout?.on('data', onData)
   child.stderr?.on('data', onData)
-  const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => {
-    waiters.forEach((check) => check())
-    resolve(code)
-  }))
+  let closed = false
+  const exited = new Promise<number | null>((resolve) =>
+    child.on('close', (code) => {
+      closed = true
+      waiters.forEach((check) => check())
+      resolve(code)
+    }),
+  )
   const waitFor = (pattern: RegExp, timeoutMs = 15000) =>
     new Promise<RegExpMatchArray>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -74,10 +78,11 @@ export function spawnOwned(cwd: string, args: string[], env: Record<string, stri
       }, timeoutMs)
       const check = () => {
         const match = output.match(pattern)
-        if (match === null) return
+        if (match === null && !closed) return
         clearTimeout(timer)
         waiters.delete(check)
-        resolve(match)
+        if (match === null) reject(new Error(`exited before ${pattern}; output:\n${output}`))
+        else resolve(match)
       }
       waiters.add(check)
       check()
