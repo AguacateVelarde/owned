@@ -24,12 +24,15 @@ export function unsafeUses(unsafe: ParsedUnsafe): UnsafeUse[] {
   return [...keyed, ...fields]
 }
 
+export type RouteFunction = (args: Record<string, unknown>) => unknown
+
 export interface Contract {
   auth: Auth
   input: RouteInput
   output: ZodType
   owner: string | undefined
-  hasLoad: boolean
+  load: RouteFunction | undefined
+  handler: RouteFunction
   hasRateLimit: boolean
   unsafe: ParsedUnsafe
 }
@@ -110,9 +113,14 @@ function parseOutput(file: string, value: unknown, problems: Violation[]): ZodTy
   return undefined
 }
 
-function checkHandler(file: string, value: unknown, problems: Violation[]): void {
-  if (typeof value === 'function') return
+function isRouteFunction(value: unknown): value is RouteFunction {
+  return typeof value === 'function'
+}
+
+function parseHandler(file: string, value: unknown, problems: Violation[]): RouteFunction | undefined {
+  if (isRouteFunction(value)) return value
   problems.push(missing(file, 'handler must be a function', 'handler: async ({ input }) => ({ ... }),'))
+  return undefined
 }
 
 function parseOwner(file: string, value: unknown, problems: Violation[]): string | undefined {
@@ -122,11 +130,11 @@ function parseOwner(file: string, value: unknown, problems: Violation[]): string
   return undefined
 }
 
-function parseLoad(file: string, value: unknown, problems: Violation[]): boolean {
-  if (value === undefined) return false
-  if (typeof value === 'function') return true
+function parseLoad(file: string, value: unknown, problems: Violation[]): RouteFunction | undefined {
+  if (value === undefined) return undefined
+  if (isRouteFunction(value)) return value
   problems.push(missing(file, 'load must be a function that fetches the resource by params', 'load: ({ params }) => getDb().orders.find(params.id),'))
-  return false
+  return undefined
 }
 
 function parseRateLimit(file: string, value: unknown, problems: Violation[]): boolean {
@@ -195,17 +203,17 @@ export function parseContract(file: string, def: unknown): ContractResult {
   const auth = parseAuth(file, def.auth, shapeProblems)
   const input = parseInput(file, def.input, shapeProblems)
   const output = parseOutput(file, def.output, shapeProblems)
-  checkHandler(file, def.handler, shapeProblems)
+  const handler = parseHandler(file, def.handler, shapeProblems)
   const owner = parseOwner(file, def.owner, shapeProblems)
-  const hasLoad = parseLoad(file, def.load, shapeProblems)
+  const load = parseLoad(file, def.load, shapeProblems)
   const hasRateLimit = parseRateLimit(file, def.rateLimit, shapeProblems)
 
   const unsafeProblems: Violation[] = []
   const unsafe = parseUnsafe(file, def.unsafe, unsafeProblems)
 
   const violations = [...shapeProblems, ...unsafeProblems]
-  if (shapeProblems.length > 0 || auth === undefined || input === undefined || output === undefined) {
+  if (shapeProblems.length > 0 || auth === undefined || input === undefined || output === undefined || handler === undefined) {
     return { contract: undefined, violations }
   }
-  return { contract: { auth, input, output, owner, hasLoad, hasRateLimit, unsafe }, violations }
+  return { contract: { auth, input, output, owner, load, handler, hasRateLimit, unsafe }, violations }
 }
