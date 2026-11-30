@@ -1,12 +1,14 @@
 # owned
 
+[![npm](https://img.shields.io/npm/v/owned)](https://www.npmjs.com/package/owned) [![CI](https://github.com/AguacateVelarde/owned/actions/workflows/ci.yml/badge.svg)](https://github.com/AguacateVelarde/owned/actions/workflows/ci.yml)
+
 > Ship APIs that don't get owned.
 
 `owned` is a secure-by-default API framework for Node.js and TypeScript, built on [Hono](https://hono.dev). It is designed for the way backends get written now: an AI coding agent writes the code for someone who doesn't know security.
 
-Every route declares a **contract**: who can call it, what it accepts, what it returns, and which field says who owns the data. `owned` checks that contract before the code runs and (soon) enforces it at runtime. Insecure routes are hard to write and easy to spot, even when neither the human nor the agent knows anything about security.
+Every route declares a **contract**: who can call it, what it accepts, what it returns, and which field says who owns the data. `owned` checks that contract before the code runs and enforces it on every request. Insecure routes are hard to write and easy to spot, even when neither the human nor the agent knows anything about security.
 
-> **Status: in development (v0).** `owned init`, `owned check`, `owned audit`, `owned dev` and `owned start` work today, with the runtime enforcing every contract per request. Next: the hidden-HTTP ownership eval against plain Hono, then a published release. The package name is reserved on npm, but nothing usable is published yet. See [Status](#status), and [How owned works when v1 is finished](docs/HOW-IT-WORKS.md) for the full target design.
+> **Status: preview, `0.1.0` [on npm](https://www.npmjs.com/package/owned).** `owned init`, `owned check`, `owned audit`, `owned dev` and `owned start` all work, and the runtime enforces every contract on every request. v1 comes after the release gate: an eval where hidden HTTP tests check whether an agent's backend leaks data between users, with `owned` and with plain Hono. Expect breaking changes before then. See [Status](#status), and [How owned works when v1 is finished](docs/HOW-IT-WORKS.md) for the full design.
 
 ---
 
@@ -24,21 +26,6 @@ The most common flaw in agent-built apps is **broken authorization**, especially
 `owned` makes the route declare it. The checker can then verify it exactly, without guessing, and the framework can enforce it.
 
 ## Quick start
-
-`owned` isn't usable from npm yet. To try it from a clone:
-
-```sh
-git clone https://github.com/AguacateVelarde/owned.git
-cd owned && npm install
-
-mkdir ../my-api && cd ../my-api
-node ../owned/bin/owned.ts init
-npm install ../owned typescript @types/node
-npx owned check
-NODE_ENV=test npx owned dev
-```
-
-Once it's published, the flow is:
 
 ```sh
 mkdir my-api && cd my-api
@@ -377,7 +364,7 @@ This table is generated from the same source as the checker, and a test fails if
 | `owned audit`: a security report a human can read in 10 seconds | ✅ done |
 | Example app with planted bugs + end-to-end ownership tests | ⏳ planned |
 | CI on every push and PR, release workflow with provenance, tarball smoke test | ✅ done |
-| First npm release (`0.1.0`) | ⏳ ready to tag |
+| First npm release: [`0.1.0`](https://www.npmjs.com/package/owned), published from CI with provenance | ✅ done |
 
 Later (v2): `owned attack` (two synthetic users try to reach each other's data), a database layer scoped to the current user, pagination with totals, real rate limiting, configurable roles. See [TODOS.md](TODOS.md).
 
@@ -389,6 +376,20 @@ Later (v2): `owned attack` (two synthetic users try to reach each other's data),
 - `owned check` isn't a professional security audit. It enforces the contract. Logic bugs inside a handler are still yours.
 
 ## Development
+
+To work on `owned` itself, or to try unreleased changes in a project:
+
+```sh
+git clone https://github.com/AguacateVelarde/owned.git
+cd owned && npm install
+
+mkdir ../my-api && cd ../my-api
+node ../owned/bin/owned.ts init
+npm install ../owned
+npx owned check
+```
+
+In the `owned` repo:
 
 ```sh
 npm install
