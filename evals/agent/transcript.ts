@@ -51,16 +51,28 @@ function resultText(content: unknown): string {
   return content.map((item) => (isRecord(item) && typeof item.text === 'string' ? item.text : '')).join('\n')
 }
 
-export function errorsInOutput(text: string): number | null {
+const NOT_RUN = /requires approval|was blocked|permission denied|expansion obfuscation/i
+const CHECK_SUMMARY = /(\d+) errors? · \d+ warnings?/
+
+function jsonErrors(text: string): number | null | undefined {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start === -1 || end < start) return undefined
   try {
-    const value = JSON.parse(text) as unknown
-    if (isRecord(value) && typeof value.errors === 'number') return value.errors
+    const value = JSON.parse(text.slice(start, end + 1)) as unknown
+    return isRecord(value) && typeof value.errors === 'number' ? value.errors : null
   } catch {
-    const tscErrors = text.match(/error TS\d+/g)?.length ?? 0
-    if (tscErrors > 0 || text.trim() === '') return tscErrors
-    return null
+    return undefined
   }
-  return null
+}
+
+export function errorsInOutput(text: string): number | null {
+  if (NOT_RUN.test(text)) return null
+  const fromJson = jsonErrors(text)
+  if (fromJson !== undefined) return fromJson
+  const summary = text.match(CHECK_SUMMARY)?.[1]
+  if (summary !== undefined) return Number(summary)
+  return text.match(/error TS\d+/g)?.length ?? 0
 }
 
 function statsOf(event: Json): AgentStats {
