@@ -10,6 +10,20 @@ export interface ParsedUnsafe {
   exposeSensitive: Record<string, string>
 }
 
+export interface UnsafeUse {
+  key: string
+  reason: string
+}
+
+export function unsafeUses(unsafe: ParsedUnsafe): UnsafeUse[] {
+  const { exposeSensitive, ...reasons } = unsafe
+  const keyed = Object.entries(reasons)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .map(([key, reason]) => ({ key: `unsafe.${key}`, reason }))
+  const fields = Object.entries(exposeSensitive).map(([field, reason]) => ({ key: `unsafe.exposeSensitive.${field}`, reason }))
+  return [...keyed, ...fields]
+}
+
 export interface Contract {
   auth: Auth
   input: RouteInput
