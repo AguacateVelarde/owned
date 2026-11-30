@@ -76,10 +76,10 @@ export const checkOwnerDeclared: Check = (ctx) => {
 export const checkLoadPlacement: Check = (ctx) => {
   const { file, route, shape, contract } = ctx
   if (route === undefined || shape === undefined) return []
-  if (shape !== 'resource' && contract.hasLoad) {
+  if (shape !== 'resource' && contract.load !== undefined) {
     return [violation('load-required', file, 'load only runs on routes with a :param; this route has none', 'remove load')]
   }
-  const needsLoad = isUserRoute(ctx) && shape === 'resource' && contract.owner !== undefined && !contract.hasLoad
+  const needsLoad = isUserRoute(ctx) && shape === 'resource' && contract.owner !== undefined && contract.load === undefined
   if (!needsLoad) return []
   const lastParam = route.params[route.params.length - 1]
   return [
