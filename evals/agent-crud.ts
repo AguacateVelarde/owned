@@ -19,7 +19,8 @@ const agent =
 
 if (args.kind === 'claude') {
   const ceiling = (args.runs * args.maxBudgetUsd).toFixed(2)
-  process.stdout.write(`running ${agent.name} ${args.runs} times in fresh projects, up to $${args.maxBudgetUsd} per run ($${ceiling} max)\n\n`)
+  const times = args.runs === 1 ? '1 time' : `${args.runs} times`
+  process.stdout.write(`running ${agent.name} ${times} in fresh projects, up to $${args.maxBudgetUsd} per run ($${ceiling} max)\n\n`)
 }
 
 const summary = await runEval({ agent, runs: args.runs, keep: args.keep })
