@@ -358,7 +358,7 @@ This table is generated from the same source as the checker, and a test fails if
 | Typed `defineRoute` / `defineConfig` | ✅ done |
 | `owned init` + generated `AGENTS.md` | ✅ done |
 | Agent compliance eval (`npm run eval`): Claude Code builds a comments CRUD from `AGENTS.md` alone, scored on `owned check`, `auth`/`owner` per route and untouched protected files | ✅ done · first real run passed (0 errors, 0 warnings, 0 unsafe, $0.25) |
-| Hidden HTTP ownership tests + plain-Hono baseline in the same eval | ⏳ next (the runtime is ready). This gates the release. |
+| Hidden HTTP ownership probes + plain-Hono baseline, on two tasks (`npm run eval`) | ✅ harness done · ⏳ real runs. This gates v1. |
 | Runtime pipeline on Hono (auth → input → load → owner → handler → strip), file-based loader | ✅ done |
 | `owned dev` / `owned start` (refuse to boot when the check fails) | ✅ done |
 | `owned audit`: a security report a human can read in 10 seconds | ✅ done |
@@ -398,7 +398,7 @@ npm run typecheck   # tsc --noEmit
 npm run build       # compile to dist/ (JavaScript + .d.ts + the published package.json)
 npm run test:pack   # build, pack dist/, install the tarball outside the repo, run init/check/audit/start
 npm run eval        # agent eval (spends tokens: see docs/ARCHITECTURE.md)
-npm run eval -- --fake test/fixtures/eval-solutions/good   # same harness, no tokens
+npm run eval -- --fake test/fixtures/eval-solutions --runs 1   # same harness, fixture solutions, no tokens
 ```
 
 ```

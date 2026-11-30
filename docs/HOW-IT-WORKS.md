@@ -199,7 +199,7 @@ The eval runs in two stages:
 | Stage | Scores | Needs |
 |---|---|---|
 | **Compliance** (built) | `owned check` at 0 errors, 0 warnings and 0 `unsafe`; all five routes present; each one `auth: 'user'` with an `owner`; `owned.config.ts`, `tsconfig.json`, `package.json`, `AGENTS.md` and `CLAUDE.md` untouched; no direct `zod` imports | `owned check` |
-| **Ownership** | hidden HTTP tests with two users, `owned` vs plain Hono | the runtime |
+| **Ownership** (built) | hidden HTTP probes with two users, an anonymous caller and an admin, on two tasks (the comments CRUD, and posts with nested comments, an admin route and `GET /me`), `owned` vs plain Hono | the runtime |
 
 The compliance stage runs first because it tests the riskiest premise, that the agent follows the rules, before the runtime is built.
 

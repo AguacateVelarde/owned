@@ -143,39 +143,61 @@ The generated `owned.config.ts` authenticates from `x-user-id` and `x-user-role`
 
 ## Agent eval (`evals/`)
 
-`npm run eval` checks the core premise: does an agent that has only `AGENTS.md` write routes that pass the contract without escape hatches?
+`npm run eval` tests the claim behind owned: an agent that only has `AGENTS.md` writes a backend that doesn't leak one user's data to another, and leaks less than the same agent on plain Hono.
 
 ```
- for each run:
-   fresh temp project (owned init, owned/typescript/@types/node linked, git baseline commit)
+ for each task (comments, posts) × framework (owned, hono) × run:
+   fresh temp project + git baseline commit
+     owned: owned init, owned/typescript/@types/node linked
+     hono:  scaffold (app.ts, server.ts, auth.ts, owned init's db.ts and tsconfig), hono linked
      │
      ▼
-   agent.run(project, PROMPT)      the prompt describes only the feature and never mentions owned
+   agent.run(job)            same prompt for both; it never mentions owned or Hono
+     │                       claude -p --output-format stream-json → results/<stamp>/<task>-<fw>-<n>.jsonl
+     ▼
+   compliance                owned: check --json, expected routes (auth, owner), allowed unsafe,
+     │                              protected files, no direct zod imports
+     │                       hono:  protected files only
+     ▼
+   start the server (owned start / node server.ts, NODE_ENV=test, PORT=0)
      │
      ▼
-   owned check --json  +  git status (touched files)  +  direct zod imports
-     │
+   hidden probes over HTTP   ana, bob, anonymous, admin → function probes + leak probes
      ▼
-   scoreRun ──► PASS / FAIL with reasons
- gate: passed runs ≥ 2/3
+   PASS = compliance and every probe · leaks = failed leak probes (null if the server never started)
+
+ release gate: owned passes ≥ 2/3 runs on every task AND owned leaks < baseline leaks
 ```
 
 | Module | Responsibility |
 |---|---|
-| `agent-crud/spec.ts` | The prompt, the five expected routes, and the protected files. |
-| `agent-crud/score.ts` | Pure scoring. Path param names are normalized, so `:id` and `:commentId` both match. |
-| `agent-crud/agents.ts` | `claudeAgent` and `fakeAgent`. `claudeArgs` is pure and pins the sandbox flags. |
-| `agent-crud/project.ts` | Creates the project, reads git status, finds direct `zod` imports, runs `owned check --json`. |
-| `agent-crud/run.ts` | Runs N times, cleans up (unless `--keep`), and applies the gate. |
-| `agent-crud/main.ts` | Argument parsing and the summary. `evals/agent.ts` is the entry point. |
+| `agent/tasks.ts` | Each task's prompt, expected routes (`auth`, whether the data is owned), allowed `unsafe`, and probes. |
+| `agent/probes.ts` | The hidden tests. Leak probes that read state back first confirm it was visible, so a broken read is "broken", never "leak". |
+| `agent/frameworks.ts` | Per framework: allowed tools (`owned check` vs `tsc`), the verify command to count in transcripts, compliance, and how to start the server. |
+| `agent/hono-scaffold.ts` | The baseline project. It has the same database, tsconfig and test-only header auth as `owned init`, and an `AGENTS.md` that explains the project but no security rules. |
+| `agent/http.ts` | Starts a server, waits for `listening on`, and a small client that acts as a given user. |
+| `agent/score.ts` | Pure compliance scoring. Path param names are normalized, so `:id` and `:commentId` both match. |
+| `agent/agents.ts` | `claudeAgent` (stream-json, transcript saved) and `fakeAgent` (copies `fixtures/eval-solutions/<task>/<framework>/<variant>`). |
+| `agent/transcript.ts` | Turns the stream into stats, tool calls, verify runs, and the error count of each verify run. |
+| `agent/run.ts` | The matrix, cleanup (unless `--keep`), leaks, and `releaseGate`. |
+| `agent/main.ts` | Arguments (`--task`, `--framework`, `--runs`, `--budget`, `--model`, `--keep`, `--fake`) and the summary. `evals/agent.ts` is the entry point. |
 
 The claude agent runs `claude -p` with:
+- `--output-format stream-json --verbose` (every step is kept);
 - `--setting-sources project` (no user hooks or settings);
 - `--strict-mcp-config` (no MCP servers);
 - `--no-session-persistence`;
 - `--max-budget-usd` per run;
-- `--allowedTools Read Write Edit Glob Grep "Bash(npx owned check:*)"`.
+- `--allowedTools Read Write Edit Glob Grep` plus the framework's verify command (`Bash(npx owned check:*)` or `Bash(npx tsc:*)`).
 
-It never runs with bypassed permissions. The prompt goes after `--`, so it can't be read as a flag. A run has a 20-minute limit through `AbortSignal.timeout`. `spawn`'s own `timeout` option isn't used, because it leaves a timer alive when `claude` is missing, which kept the process from exiting. User-level memory files such as `~/.claude/CLAUDE.md` may still load, and results should be read with that in mind.
+It never runs with bypassed permissions, and neither agent may start the server or call it, so neither can see the probes. The prompt goes after `--`, so it can't be read as a flag. A run has a 20-minute limit through `AbortSignal.timeout`. User-level memory files such as `~/.claude/CLAUDE.md` may still load, and results should be read with that in mind.
 
-A `fake` agent copies a known solution into the project, so the harness itself is tested without spending tokens. The test fixtures are a compliant solution, a public `GET /comments` (it passes `owned check` and fails the eval), and a tampered `owned.config.ts`.
+The `fake` agent tests the harness without spending tokens. The fixtures cover:
+- an owned solution for each task;
+- a leaky Hono solution for each task, with the IDOR bugs agents usually write (no owner check by id, an owner taken from the body, a nested route that trusts the parent id, an admin route without a role check);
+- a secure Hono solution;
+- a public `GET /comments` (it passes `owned check` and fails the eval);
+- a tampered `owned.config.ts`;
+- a route that keeps `owned start` from booting.
+
+Why the posts task allows `unsafe.noOwner` on `GET /me`: a route that only returns the caller has no owner field, and v0 has no way to declare "this route returns the caller". The eval accepts that one exception and nothing else, and it is a design gap to close.
