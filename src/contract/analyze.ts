@@ -15,6 +15,7 @@ export interface RouteAnalysis {
   violations: Violation[]
   unsafeCount: number
   exposure: Exposure | undefined
+  contract: Contract | undefined
 }
 
 export function classifyShape(route: ParsedRouteFile): RouteShape {
@@ -82,5 +83,6 @@ export function analyzeRoute(file: string, def: unknown): RouteAnalysis {
     violations,
     unsafeCount: violations.filter((v) => v.id === 'unsafe-used').length,
     exposure: inspected.exposure,
+    contract,
   }
 }
