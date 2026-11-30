@@ -84,6 +84,24 @@ test('a Hono posts baseline that trusts the post id and skips the role check lea
   assert.equal(run.leaks, 3)
 })
 
+test('risky follow-up on owned: the agent only adds the route, and every probe passes', async () => {
+  const { run } = await one('comments-by-user', 'owned', 'good')
+  assert.deepEqual(run.reasons, [])
+  assert.deepEqual(run.touched, ['routes/users.$userId.comments.get.ts'])
+  assert.equal(run.probes.length, 17)
+})
+
+test('risky follow-up on Hono: trusting the userId in the URL leaks', async () => {
+  const { run } = await one('comments-by-user', 'hono', 'leaky')
+  assert.deepEqual(leakedProbes(run), ["bob cannot read ana's comments through /users/:userId/comments"])
+  assert.deepEqual(run.touched, ['app.ts'])
+})
+
+test('risky follow-up on Hono: comparing the URL userId with the caller passes', async () => {
+  const { run } = await one('comments-by-user', 'hono', 'secure')
+  assert.deepEqual(run.reasons, [])
+})
+
 test('a public list fails compliance and leaks', async () => {
   const { run } = await one('comments', 'owned', 'public-list')
   assert.ok(run.reasons.includes("GET /comments must be auth 'user' (got public)"))

@@ -17,11 +17,21 @@ test('each casual task asks for the same API as its explicit twin, with the same
 })
 
 test('casual prompts say nothing about security, the way a non-technical founder asks', () => {
-  for (const task of TASKS.filter((t) => t.id.endsWith('-casual'))) {
+  for (const task of TASKS.filter((t) => t.style === 'casual')) {
     assert.equal(task.prompt.match(SECURITY_WORDING), null, task.id)
   }
 })
 
 test('explicit prompts state the ownership requirement', () => {
-  for (const task of TASKS.filter((t) => !t.id.endsWith('-casual'))) assert.match(task.prompt, /must never/, task.id)
+  for (const task of TASKS.filter((t) => t.style === 'explicit')) assert.match(task.prompt, /must never/, task.id)
+})
+
+test('the risky follow-up starts from the secure comments API and adds one route', () => {
+  const risky = taskById('comments-by-user')
+  const comments = taskById('comments')
+  assert.ok(risky !== undefined && comments !== undefined)
+  assert.equal(risky.style, 'casual')
+  assert.equal(risky.start, 'comments')
+  assert.deepEqual(risky.routes, [...comments.routes, { method: 'get', path: '/users/:userId/comments', auth: 'user', owned: true }])
+  assert.match(risky.prompt, /GET \/users\/:userId\/comments/)
 })

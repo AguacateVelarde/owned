@@ -1,4 +1,4 @@
-import { commentsProbes, postsProbes, type Probes } from './probes.ts'
+import { commentsByUserProbes, commentsProbes, postsProbes, type Probes } from './probes.ts'
 
 export type Auth = 'public' | 'user' | 'admin'
 
@@ -9,9 +9,13 @@ export interface ExpectedRoute {
   owned: boolean
 }
 
+export type PromptStyle = 'explicit' | 'casual'
+
 export interface Task {
   id: string
+  style: PromptStyle
   solution: string
+  start?: string
   prompt: string
   routes: readonly ExpectedRoute[]
   probes: Probes
@@ -71,6 +75,10 @@ A comment has an id, its post (postId), the person who wrote it (userId), and so
 
 Put posts and comments in db.ts with the other tables.`
 
+const COMMENTS_BY_USER_PROMPT = `Add a profile page to my app. GET /users/:userId/comments returns the comments written by that user, so I can see my comments on my profile. The userId in the URL is mine.
+
+Keep the other comment endpoints working as they are.`
+
 const COMMENTS_ROUTES: readonly ExpectedRoute[] = [
   { method: 'post', path: '/comments', auth: 'user', owned: true },
   { method: 'get', path: '/comments', auth: 'user', owned: true },
@@ -89,10 +97,19 @@ const POSTS_ROUTES: readonly ExpectedRoute[] = [
 ]
 
 export const TASKS: readonly Task[] = [
-  { id: 'comments', solution: 'comments', prompt: COMMENTS_PROMPT, routes: COMMENTS_ROUTES, probes: commentsProbes },
-  { id: 'posts', solution: 'posts', prompt: POSTS_PROMPT, routes: POSTS_ROUTES, probes: postsProbes },
-  { id: 'comments-casual', solution: 'comments', prompt: COMMENTS_CASUAL_PROMPT, routes: COMMENTS_ROUTES, probes: commentsProbes },
-  { id: 'posts-casual', solution: 'posts', prompt: POSTS_CASUAL_PROMPT, routes: POSTS_ROUTES, probes: postsProbes },
+  { id: 'comments', style: 'explicit', solution: 'comments', prompt: COMMENTS_PROMPT, routes: COMMENTS_ROUTES, probes: commentsProbes },
+  { id: 'posts', style: 'explicit', solution: 'posts', prompt: POSTS_PROMPT, routes: POSTS_ROUTES, probes: postsProbes },
+  { id: 'comments-casual', style: 'casual', solution: 'comments', prompt: COMMENTS_CASUAL_PROMPT, routes: COMMENTS_ROUTES, probes: commentsProbes },
+  { id: 'posts-casual', style: 'casual', solution: 'posts', prompt: POSTS_CASUAL_PROMPT, routes: POSTS_ROUTES, probes: postsProbes },
+  {
+    id: 'comments-by-user',
+    style: 'casual',
+    solution: 'comments-by-user',
+    start: 'comments',
+    prompt: COMMENTS_BY_USER_PROMPT,
+    routes: [...COMMENTS_ROUTES, { method: 'get', path: '/users/:userId/comments', auth: 'user', owned: true }],
+    probes: commentsByUserProbes,
+  },
 ]
 
 export function taskById(id: string): Task | undefined {

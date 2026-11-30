@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,6 +8,8 @@ import { honoProjectFiles } from './hono-scaffold.ts'
 export const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
 export const OWNED_BIN = join(REPO_ROOT, 'bin', 'owned.ts')
+export const SOLUTIONS_ROOT = join(REPO_ROOT, 'test', 'fixtures', 'eval-solutions')
+const START_VARIANTS: Record<string, string> = { owned: 'good', hono: 'secure' }
 
 function run(command: string, args: string[], cwd: string): string {
   const result = spawnSync(command, args, { cwd, encoding: 'utf8', env: withoutOwnedCheck() })
@@ -62,6 +64,14 @@ export function createHonoProject(): string {
   linkShared(modules)
   symlinkSync(join(REPO_ROOT, 'node_modules', 'hono'), join(modules, 'hono'), 'dir')
   return commitBaseline(project, 'hono scaffold')
+}
+
+export function applyStart(project: string, solution: string, framework: string): void {
+  const variant = START_VARIANTS[framework]
+  if (variant === undefined) throw new Error(`no starting point for ${framework}`)
+  cpSync(join(SOLUTIONS_ROOT, solution, framework, variant), project, { recursive: true })
+  git(project, 'add', '--all')
+  git(project, 'commit', '--quiet', '--message', `starting point: ${solution}`)
 }
 
 export function touchedFiles(project: string): string[] {

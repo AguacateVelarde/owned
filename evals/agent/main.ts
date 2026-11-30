@@ -12,9 +12,11 @@ const TASK_CHOICES: Record<string, string[]> = {
   posts: ['posts'],
   'comments-casual': ['comments-casual'],
   'posts-casual': ['posts-casual'],
+  'comments-by-user': ['comments-by-user'],
   explicit: ['comments', 'posts'],
   casual: ['comments-casual', 'posts-casual'],
-  all: ['comments', 'posts', 'comments-casual', 'posts-casual'],
+  risky: ['comments-by-user'],
+  all: ['comments', 'posts', 'comments-casual', 'posts-casual', 'comments-by-user'],
 }
 const FRAMEWORK_CHOICES: Record<string, string[]> = { owned: ['owned'], hono: ['hono'], both: ['owned', 'hono'] }
 
@@ -69,7 +71,7 @@ function applyOption(flag: string, value: string | undefined, into: Collected): 
 
 export function parseEvalArgs(args: string[]): EvalArgs {
   const collected: Collected = {
-    tasks: ['comments', 'posts', 'comments-casual', 'posts-casual'],
+    tasks: ['comments', 'posts', 'comments-casual', 'posts-casual', 'comments-by-user'],
     frameworks: ['owned', 'hono'],
     runs: 3,
     maxBudgetUsd: 2,

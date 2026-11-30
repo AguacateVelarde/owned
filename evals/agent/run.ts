@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Agent, AgentStats, TranscriptSummary } from './agents.ts'
 import type { Compliance, Framework } from './frameworks.ts'
 import { httpClient, startServer } from './http.ts'
+import { applyStart } from './project.ts'
 import type { ProbeResult } from './probes.ts'
 import type { Task } from './tasks.ts'
 
@@ -80,6 +81,7 @@ function probeReasons(probes: ProbeResult[]): string[] {
 async function oneRun(task: Task, framework: Framework, index: number, options: EvalOptions): Promise<RunResult> {
   const project = framework.createProject()
   try {
+    if (task.start !== undefined) applyStart(project, task.start, framework.id)
     const transcriptPath = options.transcriptDir === undefined ? undefined : join(options.transcriptDir, `${task.id}-${framework.id}-${index}.jsonl`)
     const outcome = await options.agent.run({
       project,

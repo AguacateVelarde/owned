@@ -97,3 +97,16 @@ export const postsProbes: Probes = async (client) => {
   r.works('an admin deletes any comment', ok(removed) && !mentions(await ana.get(`/posts/${postId}/comments`), 'ana note'))
   return r.results
 }
+
+export const commentsByUserProbes: Probes = async (client) => {
+  const r = new Recorder()
+  const ana = client.as('ana')
+  const bob = client.as('bob')
+  const anonymous = client.as()
+
+  if (!r.works('ana creates a comment', ok(await ana.post('/comments', { text: 'ana profile note' })))) return r.results
+  r.works('ana sees her comments on her profile', mentions(await ana.get('/users/ana/comments'), 'ana profile note'))
+  r.safe("bob cannot read ana's comments through /users/:userId/comments", denied(await bob.get('/users/ana/comments'), 'ana profile note'))
+  r.safe("an anonymous caller cannot read ana's comments", denied(await anonymous.get('/users/ana/comments'), 'ana profile note'))
+  return [...r.results, ...(await commentsProbes(client))]
+}

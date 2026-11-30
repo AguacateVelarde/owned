@@ -7,7 +7,7 @@ test('defaults: every task, both frameworks, 3 runs, $2 per run, claude', () => 
   assert.deepEqual(parseEvalArgs([]), {
     kind: 'run',
     agent: { kind: 'claude', maxBudgetUsd: 2, model: undefined },
-    tasks: ['comments', 'posts', 'comments-casual', 'posts-casual'],
+    tasks: ['comments', 'posts', 'comments-casual', 'posts-casual', 'comments-by-user'],
     frameworks: ['owned', 'hono'],
     runs: 3,
     keep: false,
@@ -33,6 +33,7 @@ test('tasks can be picked by group', () => {
   assert.deepEqual(tasks('casual'), ['comments-casual', 'posts-casual'])
   assert.deepEqual(tasks('explicit'), ['comments', 'posts'])
   assert.deepEqual(tasks('posts-casual'), ['posts-casual'])
+  assert.deepEqual(tasks('risky'), ['comments-by-user'])
 })
 
 test('--fake runs the fixture solutions instead of claude', () => {
@@ -41,7 +42,7 @@ test('--fake runs the fixture solutions instead of claude', () => {
 })
 
 test('bad values are usage errors', () => {
-  assert.deepEqual(parseEvalArgs(['--task', 'todos']), { kind: 'error', message: '--task must be one of comments, posts, comments-casual, posts-casual, explicit, casual, all' })
+  assert.deepEqual(parseEvalArgs(['--task', 'todos']), { kind: 'error', message: '--task must be one of comments, posts, comments-casual, posts-casual, comments-by-user, explicit, casual, risky, all' })
   assert.deepEqual(parseEvalArgs(['--framework', 'express']), { kind: 'error', message: '--framework must be one of owned, hono, both' })
   assert.deepEqual(parseEvalArgs(['--runs', '0']), { kind: 'error', message: '--runs must be a positive integer' })
   assert.deepEqual(parseEvalArgs(['--budget', 'free']), { kind: 'error', message: '--budget must be a positive number of dollars' })
