@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scoreRun, type RunEvidence } from '../../evals/agent-crud/score.ts'
+import { scoreRun, type RunEvidence } from '../../evals/agent/score.ts'
 
 const route = (method: string, path: string, auth: string | null = 'user', owner: string | null = 'userId') => ({
   file: `routes/x.${method}.ts`,

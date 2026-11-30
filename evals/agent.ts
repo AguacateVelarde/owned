@@ -1,9 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { claudeAgent, fakeAgent } from './agent-crud/agents.ts'
-import { formatSummary, parseEvalArgs } from './agent-crud/main.ts'
-import { REPO_ROOT } from './agent-crud/project.ts'
-import { runEval } from './agent-crud/run.ts'
+import { claudeAgent, fakeAgent } from './agent/agents.ts'
+import { formatSummary, parseEvalArgs } from './agent/main.ts'
+import { REPO_ROOT } from './agent/project.ts'
+import { runEval } from './agent/run.ts'
 
 const args = parseEvalArgs(process.argv.slice(2))
 
@@ -26,7 +26,7 @@ if (args.kind === 'claude') {
 const summary = await runEval({ agent, runs: args.runs, keep: args.keep })
 const resultsDir = join(REPO_ROOT, 'evals', 'results')
 await mkdir(resultsDir, { recursive: true })
-const resultsFile = join(resultsDir, `agent-crud-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+const resultsFile = join(resultsDir, `agent-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
 await writeFile(resultsFile, `${JSON.stringify(summary, null, 2)}\n`)
 
 process.stdout.write(formatSummary(summary))

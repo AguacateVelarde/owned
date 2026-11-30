@@ -167,7 +167,7 @@ The generated `owned.config.ts` authenticates from `x-user-id` and `x-user-role`
 | `agent-crud/agents.ts` | `claudeAgent` and `fakeAgent`. `claudeArgs` is pure and pins the sandbox flags. |
 | `agent-crud/project.ts` | Creates the project, reads git status, finds direct `zod` imports, runs `owned check --json`. |
 | `agent-crud/run.ts` | Runs N times, cleans up (unless `--keep`), and applies the gate. |
-| `agent-crud/main.ts` | Argument parsing and the summary. `evals/agent-crud.ts` is the entry point. |
+| `agent-crud/main.ts` | Argument parsing and the summary. `evals/agent.ts` is the entry point. |
 
 The claude agent runs `claude -p` with:
 - `--setting-sources project` (no user hooks or settings);

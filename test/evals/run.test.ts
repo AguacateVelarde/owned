@@ -4,9 +4,9 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { fakeAgent } from '../../evals/agent-crud/agents.ts'
-import { touchedFiles } from '../../evals/agent-crud/project.ts'
-import { gatePasses, runEval } from '../../evals/agent-crud/run.ts'
+import { fakeAgent } from '../../evals/agent/agents.ts'
+import { touchedFiles } from '../../evals/agent/project.ts'
+import { gatePasses, runEval } from '../../evals/agent/run.ts'
 
 const solution = (name: string) => fileURLToPath(new URL(`../fixtures/eval-solutions/${name}`, import.meta.url))
 

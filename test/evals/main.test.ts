@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatSummary, parseEvalArgs } from '../../evals/agent-crud/main.ts'
-import type { EvalSummary } from '../../evals/agent-crud/run.ts'
+import { formatSummary, parseEvalArgs } from '../../evals/agent/main.ts'
+import type { EvalSummary } from '../../evals/agent/run.ts'
 
 test('defaults: claude, 3 runs, $2 budget per run', () => {
   assert.deepEqual(parseEvalArgs([]), { kind: 'claude', runs: 3, maxBudgetUsd: 2, model: undefined, keep: false })

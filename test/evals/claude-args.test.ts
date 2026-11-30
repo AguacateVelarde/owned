@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { claudeArgs, parseClaudeResult } from '../../evals/agent-crud/agents.ts'
+import { claudeArgs, parseClaudeResult } from '../../evals/agent/agents.ts'
 
 const args = claudeArgs('build comments', { maxBudgetUsd: 2 })
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claudeAgent } from '../../evals/agent-crud/agents.ts'
+import { claudeAgent } from '../../evals/agent/agents.ts'
 
 function withFakeClaude(script: string, run: (binDir: string, workDir: string) => Promise<void>) {
   return async () => {
