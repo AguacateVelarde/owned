@@ -211,6 +211,7 @@ A reason must be at least 15 characters ("ok" doesn't count), unknown keys are e
 usage: owned init
        owned check [--json]
        owned audit
+       owned start
 ```
 
 ### `owned init`

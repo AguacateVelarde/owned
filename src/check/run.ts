@@ -6,11 +6,16 @@ import { analyzeRoute, analyzeRouteFile } from '../contract/analyze.ts'
 import type { Violation } from '../contract/rules.ts'
 import type { Auth } from '../types.ts'
 import type { Exposure } from '../contract/exposure.ts'
+import { servedRoute, type ServedRoute } from '../runtime/app.ts'
 import type { CheckedRoute, CheckResult } from './format.ts'
 import { translateLoadError, type LoadFailure } from './load-error.ts'
 import { runTypecheck } from './typecheck.ts'
 
-export type CheckOutcome = { kind: 'no-routes'; routesDir: string } | { kind: 'checked'; result: CheckResult }
+export type CheckOutcome = { kind: 'no-routes'; routesDir: string } | { kind: 'checked'; result: CheckResult; served: ServedRoute[] }
+
+export interface CheckOptions {
+  typecheck: boolean
+}
 
 type Loaded = { ok: true; def: unknown } | { ok: false; failure: LoadFailure }
 
@@ -47,7 +52,13 @@ interface Declared {
 
 const UNKNOWN: Declared = { auth: undefined, owner: undefined, exposure: undefined }
 
-async function checkFile(root: string, routesDir: string, file: string): Promise<{ summary?: CheckedRoute; violations: Violation[] }> {
+interface CheckedFile {
+  summary?: CheckedRoute
+  served?: ServedRoute
+  violations: Violation[]
+}
+
+async function checkFile(root: string, routesDir: string, file: string): Promise<CheckedFile> {
   const fileAnalysis = analyzeRouteFile(file)
   const location = `routes/${file}`
   const report = (found: Violation[], declared: Declared) => {
@@ -73,20 +84,24 @@ async function checkFile(root: string, routesDir: string, file: string): Promise
     return report([...fileAnalysis.violations, translateLoadError(root, file, loaded.failure, existsSync)], UNKNOWN)
   }
   const analysis = analyzeRoute(file, loaded.def)
-  return report(analysis.violations, analysis)
+  const served = servedRoute(analysis)
+  const checked = report(analysis.violations, analysis)
+  return served === undefined ? checked : { ...checked, served }
 }
 
-export async function runCheck(root: string): Promise<CheckOutcome> {
+export async function runCheck(root: string, options: CheckOptions = { typecheck: true }): Promise<CheckOutcome> {
   const routesDir = join(root, 'routes')
   if (!existsSync(routesDir)) return { kind: 'no-routes', routesDir }
 
   const routes: CheckedRoute[] = []
+  const served: ServedRoute[] = []
   const violations: Violation[] = []
   for (const file of await listRouteFiles(routesDir)) {
     const checked = await checkFile(root, routesDir, file)
     if (checked.summary !== undefined) routes.push(checked.summary)
+    if (checked.served !== undefined) served.push(checked.served)
     violations.push(...checked.violations)
   }
-  violations.push(...(await runTypecheck(root)))
-  return { kind: 'checked', result: { routes, violations } }
+  if (options.typecheck) violations.push(...(await runTypecheck(root)))
+  return { kind: 'checked', result: { routes, violations }, served }
 }

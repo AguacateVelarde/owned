@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { formatAudit } from './audit/format.ts'
-import { formatHuman, formatJson, type CheckResult } from './check/format.ts'
-import { runCheck } from './check/run.ts'
+import { formatHuman, formatJson, plural, summarize, type CheckResult } from './check/format.ts'
+import { runCheck, type CheckOptions, type CheckOutcome } from './check/run.ts'
+import { createApp } from './runtime/app.ts'
+import { loadConfig } from './runtime/config.ts'
+import { listen } from './runtime/server.ts'
 import { projectFiles } from './init/templates.ts'
 import { writeProject, type WriteResult } from './init/write.ts'
 
@@ -12,9 +15,9 @@ export interface Io {
   err: (text: string) => void
 }
 
-export const USAGE = 'usage: owned init\n       owned check [--json]\n       owned audit'
+export const USAGE = 'usage: owned init\n       owned check [--json]\n       owned audit\n       owned start'
 
-type Command = { kind: 'check'; json: boolean } | { kind: 'init' } | { kind: 'audit' } | { kind: 'usage-error'; message: string }
+type Command = { kind: 'check'; json: boolean } | { kind: 'init' } | { kind: 'audit' } | { kind: 'start' } | { kind: 'usage-error'; message: string }
 
 const EXIT_OK = 0
 const EXIT_VIOLATIONS = 1
@@ -27,7 +30,7 @@ function usageError(message: string): Command {
 export function parseArgs(args: string[]): Command {
   const [command, ...flags] = args
   if (command === undefined) return { kind: 'usage-error', message: USAGE }
-  if (command === 'init' || command === 'audit') {
+  if (command === 'init' || command === 'audit' || command === 'start') {
     const [extra] = flags
     return extra === undefined ? { kind: command } : usageError(`unknown option ${extra}`)
   }
@@ -56,16 +59,20 @@ async function init(io: Io): Promise<number> {
   return EXIT_OK
 }
 
-async function analyzeProject(io: Io): Promise<CheckResult | undefined> {
-  process.env.OWNED_CHECK = '1'
-  const outcome = await runCheck(io.cwd)
-  if (outcome.kind === 'checked') return outcome.result
+async function analyzeProject(io: Io, options?: CheckOptions): Promise<Extract<CheckOutcome, { kind: 'checked' }> | undefined> {
+  const outcome = await runCheck(io.cwd, options)
+  if (outcome.kind === 'checked') return outcome
   io.err(`no routes/ directory in ${io.cwd}; run owned from your project root\n`)
   return undefined
 }
 
+async function checkedProject(io: Io): Promise<CheckResult | undefined> {
+  process.env.OWNED_CHECK = '1'
+  return (await analyzeProject(io))?.result
+}
+
 async function check(io: Io, json: boolean): Promise<number> {
-  const result = await analyzeProject(io)
+  const result = await checkedProject(io)
   if (result === undefined) return EXIT_USAGE
   const report = formatJson(result)
   io.out(json ? `${JSON.stringify(report, null, 2)}\n` : formatHuman(result))
@@ -73,10 +80,50 @@ async function check(io: Io, json: boolean): Promise<number> {
 }
 
 async function audit(io: Io): Promise<number> {
-  const result = await analyzeProject(io)
+  const result = await checkedProject(io)
   if (result === undefined) return EXIT_USAGE
   io.out(formatAudit(result))
   return EXIT_OK
+}
+
+const DEFAULT_PORT = 3000
+const REFUSE_TO_START = "owned won't start until every error is fixed; run npx owned check for the fixes\n"
+
+function portFrom(value: string | undefined): number | undefined {
+  if (value === undefined || value === '') return DEFAULT_PORT
+  const port = Number(value)
+  return Number.isInteger(port) && port >= 0 && port <= 65535 ? port : undefined
+}
+
+async function start(io: Io, options: CheckOptions): Promise<number> {
+  const port = portFrom(process.env.PORT)
+  if (port === undefined) {
+    io.err(`PORT must be a number from 0 to 65535; got ${process.env.PORT}\n`)
+    return EXIT_USAGE
+  }
+  const checked = await analyzeProject(io, options)
+  if (checked === undefined) return EXIT_USAGE
+  const counts = summarize(checked.result.violations)
+  if (counts.errors > 0 || counts.warnings > 0) io.err(formatHuman(checked.result))
+  if (counts.errors > 0) {
+    io.err(REFUSE_TO_START)
+    return EXIT_VIOLATIONS
+  }
+  const loaded = await loadConfig(io.cwd)
+  if (!loaded.ok) {
+    io.err(`${loaded.message}\n`)
+    return EXIT_VIOLATIONS
+  }
+  const log = (message: string) => io.err(`${message}\n`)
+  const app = createApp({ authenticate: loaded.config.authenticate, routes: checked.served, log })
+  try {
+    const server = await listen((request) => app.fetch(request), port, log)
+    io.out(`✓ ${plural(checked.served.length, 'route')} · listening on http://localhost:${server.port}\n`)
+    return EXIT_OK
+  } catch (error) {
+    io.err(`could not listen on port ${port}: ${error instanceof Error ? error.message : String(error)}; set PORT to a free port\n`)
+    return EXIT_VIOLATIONS
+  }
 }
 
 export async function main(args: string[], io: Io): Promise<number> {
@@ -87,5 +134,6 @@ export async function main(args: string[], io: Io): Promise<number> {
   }
   if (command.kind === 'init') return init(io)
   if (command.kind === 'audit') return audit(io)
+  if (command.kind === 'start') return start(io, { typecheck: false })
   return check(io, command.json)
 }
