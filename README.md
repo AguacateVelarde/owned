@@ -376,7 +376,8 @@ This table is generated from the same source as the checker, and a test fails if
 | `owned dev` / `owned start` (refuse to boot when the check fails) | ✅ done |
 | `owned audit`: a security report a human can read in 10 seconds | ✅ done |
 | Example app with planted bugs + end-to-end ownership tests | ⏳ planned |
-| Published npm release with CI | ⏳ planned |
+| CI on every push and PR, release workflow with provenance, tarball smoke test | ✅ done |
+| First npm release (`0.1.0`) | ⏳ ready to tag |
 
 Later (v2): `owned attack` (two synthetic users try to reach each other's data), a database layer scoped to the current user, pagination with totals, real rate limiting, configurable roles. See [TODOS.md](TODOS.md).
 
@@ -393,6 +394,8 @@ Later (v2): `owned attack` (two synthetic users try to reach each other's data),
 npm install
 npm test            # node:test, TypeScript run natively
 npm run typecheck   # tsc --noEmit
+npm run build       # compile to dist/ (JavaScript + .d.ts + the published package.json)
+npm run test:pack   # build, pack dist/, install the tarball outside the repo, run init/check/audit/start
 npm run eval        # agent eval (spends tokens: see docs/ARCHITECTURE.md)
 npm run eval -- --fake test/fixtures/eval-solutions/good   # same harness, no tokens
 ```
@@ -405,12 +408,29 @@ src/cli.ts            argv parsing and commands
 src/contract/         analyzeRoute: route-file parsing, contract parsing, rules, schema inspection
 src/check/            owned check: loading, error translation, tsc, output
 src/init/             owned init: templates, AGENTS.md, file writing
+src/audit/            owned audit: the human report
+src/runtime/          request pipeline on Hono, config loading, node:http adapter
+src/dev/              owned dev: watcher and server supervisor
+scripts/              build: dist/ and its package.json
+smoke/                tests against the packed tarball (npm run test:pack)
 evals/                agent eval harness (npm run eval)
 test/                 unit, type, CLI end-to-end tests and fixture projects
 docs/                 ARCHITECTURE.md, GLOSSARY.md
 ```
 
-The target behavior for v1 is in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). Conventions: tests come first, the code has no comments (the reasoning lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)), every violation ships with a fix, and coverage stays at 100% of lines. Domain terms are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
+The target behavior for v1 is in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). Conventions: tests come first, the code has no comments (the reasoning lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)), every violation ships with a fix, and every line is covered (the few that only run inside spawned processes are covered by the end-to-end tests, which the coverage tool can't see). Domain terms are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
+
+## Releasing
+
+CI (`.github/workflows/ci.yml`) runs the typecheck, the unit tests and the tarball smoke test on Node 22.18, 22, 24 and 26 for every push and pull request.
+
+The repo's `package.json` is `private`. What gets published is `dist/`, built by `npm run build` with its own `package.json`. To release:
+
+1. Bump `version` in `package.json`, add the entry to [CHANGELOG.md](CHANGELOG.md), and merge to `main`.
+2. Push a tag that matches the version: `git tag v0.1.0 && git push origin v0.1.0`.
+3. `.github/workflows/release.yml` checks that the tag matches, reruns every test, and runs `npm publish ./dist --provenance` through npm trusted publishing (OIDC). No npm token is stored anywhere.
+
+Trusted publishing has to be enabled once on npmjs.com, under the package's settings: publisher GitHub Actions, repository `AguacateVelarde/owned`, workflow `release.yml`.
 
 ## License
 
