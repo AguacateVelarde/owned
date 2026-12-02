@@ -24,7 +24,7 @@ const summaries = [
   { file: 'routes/stats.get.ts', method: 'get', path: '/stats', shape: 'list', auth: 'user', owner: null },
 ] as const
 const routes: CheckedRoute[] = [
-  { ...summaries[0], exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'before-handler' }, fields: ['ok'], unsafe: [] } },
+  { ...summaries[0], exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'before-handler' }, fields: ['ok'], unsafe: [], input: { params: [], query: [], body: [] } } },
   { ...summaries[1], exposure: null },
 ]
 

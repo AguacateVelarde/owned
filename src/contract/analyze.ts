@@ -46,7 +46,7 @@ function inspect(ctx: Omit<RuleContext, 'schemas'>): Inspected {
   const withSchemas: RuleContext = { ...ctx, schemas: jsonSchemasOf(ctx.contract) }
   return {
     violations: CHECKS.flatMap((check) => check(withSchemas)),
-    exposure: ctx.shape === undefined ? undefined : describeExposure(ctx.shape, ctx.contract, withSchemas.schemas.output),
+    exposure: ctx.shape === undefined ? undefined : describeExposure(ctx.shape, ctx.contract, withSchemas.schemas),
   }
 }
 

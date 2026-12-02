@@ -11,7 +11,7 @@ const health: CheckedRoute = {
   shape: 'list',
   auth: 'public',
   owner: null,
-  exposure: { ownership: { kind: 'public' }, fields: ['ok'], unsafe: [] },
+  exposure: { ownership: { kind: 'public' }, fields: ['ok'], unsafe: [], input: { params: [], query: [], body: [] } },
 }
 const listNotes: CheckedRoute = {
   file: 'routes/notes.get.ts',
@@ -20,7 +20,7 @@ const listNotes: CheckedRoute = {
   shape: 'list',
   auth: 'user',
   owner: 'userId',
-  exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'list-filter' }, fields: ['id', 'userId', 'text'], unsafe: [] },
+  exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'list-filter' }, fields: ['id', 'userId', 'text'], unsafe: [], input: { params: [], query: [], body: [] } },
 }
 const createNote: CheckedRoute = {
   file: 'routes/notes.post.ts',
@@ -29,7 +29,7 @@ const createNote: CheckedRoute = {
   shape: 'action',
   auth: 'user',
   owner: 'userId',
-  exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'response' }, fields: ['id', 'userId', 'text'], unsafe: [] },
+  exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'response' }, fields: ['id', 'userId', 'text'], unsafe: [], input: { params: [], query: [], body: [] } },
 }
 const deleteNote: CheckedRoute = {
   file: 'routes/notes.$id.delete.ts',
@@ -38,7 +38,7 @@ const deleteNote: CheckedRoute = {
   shape: 'resource',
   auth: 'user',
   owner: 'userId',
-  exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'before-handler' }, fields: ['ok'], unsafe: [] },
+  exposure: { ownership: { kind: 'owned', owner: 'userId', enforcement: 'before-handler' }, fields: ['ok'], unsafe: [], input: { params: [], query: [], body: [] } },
 }
 const stats: CheckedRoute = {
   file: 'routes/stats.get.ts',
@@ -47,7 +47,7 @@ const stats: CheckedRoute = {
   shape: 'list',
   auth: 'admin',
   owner: null,
-  exposure: { ownership: { kind: 'admin' }, fields: ['users'], unsafe: [] },
+  exposure: { ownership: { kind: 'admin' }, fields: ['users'], unsafe: [], input: { params: [], query: [], body: [] } },
 }
 const me: CheckedRoute = {
   file: 'routes/me.get.ts',
@@ -60,6 +60,7 @@ const me: CheckedRoute = {
     ownership: { kind: 'not-owned', reason: 'returns only the caller from ctx.user' },
     fields: ['id'],
     unsafe: [{ key: 'unsafe.noOwner', reason: 'returns only the caller from ctx.user' }],
+    input: { params: [], query: [], body: [] },
   },
 }
 const broken: CheckedRoute = {
@@ -132,13 +133,13 @@ test('a project without routes says so', () => {
 })
 
 test('output without named fields has no returns line', () => {
-  const tags: CheckedRoute = { ...health, path: '/tags', exposure: { ownership: { kind: 'public' }, fields: [], unsafe: [] } }
+  const tags: CheckedRoute = { ...health, path: '/tags', exposure: { ownership: { kind: 'public' }, fields: [], unsafe: [], input: { params: [], query: [], body: [] } } }
   const out = formatAudit({ routes: [tags], violations: [] })
   assert.doesNotMatch(out, /returns/)
 })
 
 test('a user route with no owner declared says so', () => {
-  const undeclared: CheckedRoute = { ...me, exposure: { ownership: { kind: 'undeclared' }, fields: ['id'], unsafe: [] } }
+  const undeclared: CheckedRoute = { ...me, exposure: { ownership: { kind: 'undeclared' }, fields: ['id'], unsafe: [], input: { params: [], query: [], body: [] } } }
   assert.match(formatAudit({ routes: [undeclared], violations: [] }), /\/me {2}ok {2}no owner declared$/m)
 })
 

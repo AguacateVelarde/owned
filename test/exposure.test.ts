@@ -21,7 +21,20 @@ test('a resource route checks the owner before the handler runs', () => {
     ownership: { kind: 'owned', owner: 'userId', enforcement: 'before-handler' },
     fields: ['ok'],
     unsafe: [],
+    input: { params: ['id'], query: [], body: [] },
   })
+})
+
+test('the input each route takes is listed by part, so a tool can build a request for it', () => {
+  const exposure = exposureOf('notes.$id.patch.ts', {
+    auth: 'user',
+    input: { params: z.object({ id: z.string() }), query: z.object({ dryRun: z.boolean().optional() }), body: z.object({ text: z.string(), pinned: z.boolean() }) },
+    load: () => ({}),
+    owner: 'userId',
+    output: note,
+    handler,
+  })
+  assert.deepEqual(exposure?.input, { params: ['id'], query: ['dryRun'], body: ['text', 'pinned'] })
 })
 
 test('a list route filters other users out of the result', () => {
