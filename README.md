@@ -358,6 +358,36 @@ curl -X DELETE localhost:3000/notes/<ana's note id> -H 'x-user-id: bob'   # 404
 
 The same server without the watcher and without `tsc` (run that in CI). It checks every contract at boot and exits `1` on any error, so a broken route never reaches production. With the generated `owned.config.ts`, every `user` and `admin` route answers 401 unless `NODE_ENV=test`. Replace it with real session or token verification before deploying.
 
+### Supabase (optional)
+
+If your users sign in with Supabase Auth, owned can verify their tokens. Nothing changes for projects that don't use Supabase: it lives under `owned/supabase`, and `@supabase/supabase-js` is an optional peer dependency.
+
+```sh
+npm install @supabase/supabase-js
+```
+
+```ts
+import { defineConfig } from 'owned'
+import { supabaseAuth } from 'owned/supabase'
+
+const verifySupabase = supabaseAuth({
+  url: process.env.SUPABASE_URL ?? '',
+  publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY ?? '',
+})
+
+export default defineConfig({ authenticate: verifySupabase })
+```
+
+The client sends `Authorization: Bearer <access token>`. owned then:
+
+- verifies the token with Supabase (locally against your project's public keys, or with the Auth server for legacy HS256 projects);
+- accepts only signed-in users (`role: authenticated`), and refuses anonymous sign-ins unless you pass `allowAnonymous: true`;
+- reads the admin role from `app_metadata` only. `user_metadata` is ignored, because users can edit it themselves;
+- answers 500, not "nobody", if Supabase can't be reached, so an outage never lets anyone in;
+- refuses to start with a secret key or a non-https URL.
+
+**Rule 18:** `owned check` fails if any code the server runs (every route, `owned.config.ts`, and everything they import) uses a Supabase secret key (`sb_secret_...`, `SUPABASE_SECRET_KEY`, `service_role`). That key bypasses row level security, so one bug there exposes every user's data. Keep tasks that need it in a script the server never imports, such as `scripts/`.
+
 ### What every request goes through
 
 The order is fixed, and a route can't skip a step:
@@ -393,6 +423,7 @@ Every error has the same body: `{ "error": { "code": "not_found", "message": "no
 | 16 | `module-load` | error | route modules load under Node type stripping without side effects |
 | 17 | `typecheck` | error | the project typechecks with tsc --noEmit |
 | 17 | `typecheck-skipped` | warning | tsc could not run, so type errors were not checked |
+| 18 | `supabase-secret-key` | error | code the server runs never uses a Supabase secret key |
 
 This table is generated from the same source as the checker, and a test fails if it drifts.
 

@@ -9,6 +9,7 @@ import type { Exposure } from '../contract/exposure.ts'
 import { servedRoute, type ServedRoute } from '../runtime/app.ts'
 import type { CheckedRoute, CheckResult } from './format.ts'
 import { translateLoadError, type LoadFailure } from './load-error.ts'
+import { findSecretKeyUse } from './secrets.ts'
 import { runTypecheck } from './typecheck.ts'
 
 export type CheckOutcome = { kind: 'no-routes'; routesDir: string } | { kind: 'checked'; result: CheckResult; served: ServedRoute[] }
@@ -96,12 +97,14 @@ export async function runCheck(root: string, options: CheckOptions = { typecheck
   const routes: CheckedRoute[] = []
   const served: ServedRoute[] = []
   const violations: Violation[] = []
-  for (const file of await listRouteFiles(routesDir)) {
+  const routeFiles = await listRouteFiles(routesDir)
+  for (const file of routeFiles) {
     const checked = await checkFile(root, routesDir, file)
     if (checked.summary !== undefined) routes.push(checked.summary)
     if (checked.served !== undefined) served.push(checked.served)
     violations.push(...checked.violations)
   }
+  violations.push(...findSecretKeyUse(root, routeFiles.filter((file) => file.endsWith('.ts')).map((file) => `routes/${file}`)))
   if (options.typecheck) violations.push(...(await runTypecheck(root)))
   return { kind: 'checked', result: { routes, violations }, served }
 }

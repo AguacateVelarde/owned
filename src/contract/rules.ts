@@ -19,6 +19,7 @@ export const RULES = {
   'module-load': { number: 16, severity: 'error', title: 'route modules load under Node type stripping without side effects' },
   'typecheck': { number: 17, severity: 'error', title: 'the project typechecks with tsc --noEmit' },
   'typecheck-skipped': { number: 17, severity: 'warning', title: 'tsc could not run, so type errors were not checked' },
+  'supabase-secret-key': { number: 18, severity: 'error', title: 'code the server runs never uses a Supabase secret key' },
 } as const satisfies Record<string, { number: number; severity: Severity; title: string }>
 
 export type RuleId = keyof typeof RULES

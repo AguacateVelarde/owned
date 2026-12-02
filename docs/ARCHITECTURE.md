@@ -126,6 +126,17 @@ owned start (child): runCheck(tsc) ──IPC "checked" (result)──► state.r
 - `owned start` doesn't set `OWNED_CHECK`, because it serves the modules it imports. `owned check` and `owned audit` set it, because they only analyze.
 - `OWNED_TYPECHECK=1` is how dev asks its child to run `tsc`. `owned start` alone skips it.
 
+## Supabase, optional (`src/supabase/`, `src/check/secrets.ts`)
+
+- `owned/supabase` is a separate export. Nothing else in `src/` imports it or `@supabase/supabase-js` (`test/supabase/optional.test.ts` fails if anything does). The package is an optional peer, so projects without Supabase never install or load it.
+- `supabaseAuth(options)` returns an `authenticate` function. It verifies the Bearer token with supabase-js `getClaims(token)`: asymmetric keys are checked locally against the project's JWKS, and legacy HS256 tokens go to the Auth server. It then requires `sub`, `role: authenticated` and the `authenticated` audience, and refuses anonymous users unless `allowAnonymous`.
+- The role is `app_metadata.role` or `user`. `user_metadata` is writable by the user, so it never grants a role.
+- A fetch failure or a 5xx from Supabase throws, so the runtime answers 500. A bad or expired token is `null`, so the runtime answers 401.
+- supabase-js caches JWKS in a module-level map keyed by `sb-<first hostname label>-auth-token`. Two projects whose hosts share that label (custom domains, two local Supabase instances) would share keys for the cache TTL. `supabaseAuth` sets `storageKey` to the full origin, so each project has its own cache.
+- The client is created once per `supabaseAuth` call with `persistSession`, `autoRefreshToken` and `detectSessionInUrl` off: the server never stores a session.
+- Rule 18 (`findSecretKeyUse`) walks the server's import graph: the routes, `owned.config.ts`, and relative imports (static, `export from` and dynamic `import()`). It flags any file that mentions a secret key, by value (`sb_secret_`) or by the usual env names. Files the server never imports aren't the server, so scripts can use the key.
+- The tests run against a fake Supabase that serves a JWKS and signs real ES256 tokens, so expiry, foreign keys, edited payloads and outages are tested without a real project.
+
 ## Public API (`src/index.ts`, `src/define.ts`)
 
 `import { defineRoute, defineConfig, z } from 'owned'`. At runtime, `defineRoute` and `defineConfig` return what they're given. All the value is in the types:

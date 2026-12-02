@@ -171,5 +171,6 @@ export default defineRoute({
 | 16 | `module-load` | error | route modules load under Node type stripping without side effects |
 | 17 | `typecheck` | error | the project typechecks with tsc --noEmit |
 | 17 | `typecheck-skipped` | warning | tsc could not run, so type errors were not checked |
+| 18 | `supabase-secret-key` | error | code the server runs never uses a Supabase secret key |
 
 `unsafe` keys: `noOwner`, `publicWrite`, `exposeSensitive`, `ownerFromClient`. Each needs a reason of at least 15 characters.
