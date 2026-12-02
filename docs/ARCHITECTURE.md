@@ -104,17 +104,27 @@ Warnings don't change the exit code, but `AGENTS.md` tells the agent to finish o
 ## `owned dev` and `owned start` (`src/dev/`, `src/cli.ts`)
 
 ```
-owned dev (supervisor: fs.watch on the project, debounce 150 ms)
-   │  spawn, OWNED_TYPECHECK=1           ▲ on change: SIGTERM, wait for exit
-   ▼                                     │
-owned start (child): runCheck(typecheck?) → errors? print, exit 1 → "waiting for changes"
-                     loadConfig → createApp → listen(PORT)
+owned dev (supervisor) ── owns PORT ──────────────────────────────────────────────┐
+   │  fs.watch on the project, debounce 150 ms                                     │
+   │  spawn owned start: OWNED_TYPECHECK=1, OWNED_DEV_CHILD=1, PORT=0, IPC channel  │
+   ▼                                                                               │
+owned start (child): runCheck(tsc) ──IPC "checked" (result)──► state.result        │
+                     errors? print, exit 1 ──────────────────► state: down         │
+                     loadConfig → createApp → listen(0) ─IPC "listening" (port)──► state: serving
+                                                                                   │
+ request to PORT ─► /_owned          → panel page (src/dev/panel.ts)               │
+                    /_owned/report   → buildDevReport(state)                       │
+                    anything else    → serving? forward to the child : 503 not_serving
 ```
 
 - ES modules can't be evicted from Node's cache, so a reload is a new process. The supervisor never imports project code itself.
+- The supervisor owns the public port and forwards to the child's internal port. That keeps the port stable across restarts, keeps the panel up while the API is down (which is when the errors need explaining), and turns "connection refused" into a 503 that points at the panel.
+- The child reports over the IPC channel (`src/dev/channel.ts`). The channel is `unref`'d, so a child with errors still exits. The child exits when the channel disconnects, so killing the supervisor outright (SIGKILL, closed terminal) never leaves a server holding a port.
+- `/_owned` can't collide with a route: route segments only allow lowercase letters, digits and dashes.
+- The panel exists only in `owned dev`. It lets anyone act as a test user, so `owned start` never serves it.
+- `describeRoute` and `explainStatus` (`src/dev/describe.ts`) hold the plain-language text. `explainStatus` has no outside references, so the page embeds its source and runs the same tested code in the browser. The page builds the DOM with `textContent` only.
 - `owned start` doesn't set `OWNED_CHECK`, because it serves the modules it imports. `owned check` and `owned audit` set it, because they only analyze.
 - `OWNED_TYPECHECK=1` is how dev asks its child to run `tsc`. `owned start` alone skips it.
-- The old server is fully stopped before the new one starts, so the port is free on restart.
 
 ## Public API (`src/index.ts`, `src/define.ts`)
 

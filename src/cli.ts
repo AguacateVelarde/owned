@@ -3,6 +3,7 @@ import { basename, join } from 'node:path'
 import { formatAudit } from './audit/format.ts'
 import { formatHuman, formatJson, plural, summarize, type CheckResult } from './check/format.ts'
 import { runCheck, type CheckOptions, type CheckOutcome } from './check/run.ts'
+import { devChannel } from './dev/channel.ts'
 import { superviseDev, TYPECHECK_ENV } from './dev/supervisor.ts'
 import { createApp } from './runtime/app.ts'
 import { loadConfig } from './runtime/config.ts'
@@ -104,6 +105,8 @@ async function start(io: Io, options: CheckOptions): Promise<number> {
   }
   const checked = await analyzeProject(io, options)
   if (checked === undefined) return EXIT_USAGE
+  const channel = devChannel()
+  channel?.checked(checked.result)
   const counts = summarize(checked.result.violations)
   if (counts.errors > 0 || counts.warnings > 0) io.err(formatHuman(checked.result))
   if (counts.errors > 0) {
@@ -119,7 +122,8 @@ async function start(io: Io, options: CheckOptions): Promise<number> {
   const app = createApp({ authenticate: loaded.config.authenticate, routes: checked.served, log })
   try {
     const server = await listen((request) => app.fetch(request), port, log)
-    io.out(`✓ ${plural(checked.served.length, 'route')} · listening on http://localhost:${server.port}\n`)
+    if (channel === undefined) io.out(`✓ ${plural(checked.served.length, 'route')} · listening on http://localhost:${server.port}\n`)
+    else channel.listening(server.port)
     return EXIT_OK
   } catch (error) {
     io.err(`could not listen on port ${port}: ${error instanceof Error ? error.message : String(error)}; set PORT to a free port\n`)
@@ -127,18 +131,28 @@ async function start(io: Io, options: CheckOptions): Promise<number> {
   }
 }
 
-function dev(io: Io): number {
+async function dev(io: Io): Promise<number> {
+  const port = portFrom(process.env.PORT)
+  if (port === undefined) {
+    io.err(`PORT must be a number from 0 to 65535; got ${process.env.PORT}\n`)
+    return EXIT_USAGE
+  }
   if (!existsSync(join(io.cwd, 'routes'))) {
     io.err(`no routes/ directory in ${io.cwd}; run owned from your project root\n`)
     return EXIT_USAGE
   }
-  const supervisor = superviseDev(io.cwd, io)
-  const shutdown = () => {
-    supervisor.stop().then(() => process.exit(EXIT_OK), () => process.exit(EXIT_VIOLATIONS))
+  try {
+    const supervisor = await superviseDev(io.cwd, io, { port, testUsers: process.env.NODE_ENV === 'test' })
+    const shutdown = () => {
+      supervisor.stop().then(() => process.exit(EXIT_OK), () => process.exit(EXIT_VIOLATIONS))
+    }
+    process.once('SIGINT', shutdown)
+    process.once('SIGTERM', shutdown)
+    return EXIT_OK
+  } catch (error) {
+    io.err(`could not listen on port ${port}: ${error instanceof Error ? error.message : String(error)}; set PORT to a free port\n`)
+    return EXIT_VIOLATIONS
   }
-  process.once('SIGINT', shutdown)
-  process.once('SIGTERM', shutdown)
-  return EXIT_OK
 }
 
 export async function main(args: string[], io: Io): Promise<number> {

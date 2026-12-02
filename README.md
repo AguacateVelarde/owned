@@ -338,7 +338,15 @@ A route with errors shows `✗ N errors` and claims nothing about ownership. It 
 
 ### `owned dev`
 
-Serves the project on `PORT` (default `3000`) and restarts on every change to a `.ts` file in the project (`routes/`, `owned.config.ts`, `db.ts`, ...). Each restart is a fresh process that runs the full `owned check`, `tsc` included, before it serves. While anything has an error, nothing is served: dev prints the violations and `waiting for changes`.
+Serves the project on `PORT` (default `3000`) and restarts on every change to a `.ts` file in the project (`routes/`, `owned.config.ts`, `db.ts`, ...). Each restart is a fresh process that runs the full `owned check`, `tsc` included, before it serves. While anything has an error, your API answers **503** and the terminal prints the violations.
+
+Open **`http://localhost:3000/_owned`** for the dev panel. It's made for people who don't read contracts or status codes:
+
+- every route in one plain sentence ("Only the owner can delete it", "Each user sees only their own items");
+- while owned won't serve, the errors to fix, each with the code to change;
+- a form to send any request as **Ana**, **Bob**, **Admin** or **Nobody**, with the answer explained ("Not found, or it belongs to someone else. owned answers the same in both cases").
+
+The panel only exists in `owned dev`, never in `owned start`, because it lets anyone act as a test user. Test users need `NODE_ENV=test`.
 
 ```sh
 NODE_ENV=test npx owned dev

@@ -34,7 +34,7 @@ ${'```'}
 
 \`owned init\` writes \`AGENTS.md\`, \`owned.config.ts\`, \`db.ts\` and \`routes/health.get.ts\`, and never overwrites a file. Then add routes as shown below.
 
-When you're done, show the user \`npx owned audit\`: one line per route that says who can call it and whose data it touches.
+When you're done, tell the user to run \`NODE_ENV=test npx owned dev\` and open \`http://localhost:3000/_owned\`: every route in plain words, and a form to try the API as Ana, Bob or an admin. \`npx owned audit\` prints the same overview in the terminal.
 
 ${renderGuide(templates)}`
 }

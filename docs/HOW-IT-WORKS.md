@@ -57,7 +57,7 @@ curl -H 'x-user-id: ana' -X POST localhost:3000/notes -H 'content-type: applicat
 curl -H 'x-user-id: bob' -X DELETE localhost:3000/notes/<ana's note id>   # 404
 ```
 
-`owned dev` runs the same analysis as `owned check` and **refuses to start** if any route has an error. When it starts, it watches the project's `.ts` files (`routes/`, `owned.config.ts`, `db.ts`, ...) and restarts on change, including new files. Each restart is a fresh process that checks everything, `tsc` included, before it serves.
+`owned dev` runs the same analysis as `owned check`, and **won't serve the API** while any route has an error: requests get a 503, and `http://localhost:3000/_owned` shows the errors in plain words, each with its fix. Once it serves, the same panel lists every route in a sentence ("Only the owner can delete it") and lets Ana try her own API as Ana, as Bob, as an admin or as nobody. When it starts, it watches the project's `.ts` files (`routes/`, `owned.config.ts`, `db.ts`, ...) and restarts on change, including new files. Each restart is a fresh process that checks everything, `tsc` included, before it serves.
 
 ### 5. Read the security report
 
