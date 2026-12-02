@@ -44,11 +44,18 @@ for (const template of ROUTE_TEMPLATES) writeFileSync(join(project, 'routes', te
 const projectBin = join(project, 'node_modules', '.bin', 'owned')
 
 test('the tarball ships compiled JavaScript and types, not sources or tests', () => {
-  for (const file of ['package.json', 'README.md', 'LICENSE', 'bin/owned.js', 'src/index.js', 'src/index.d.ts', 'src/cli.js', 'src/runtime/app.js']) {
+  for (const file of ['package.json', 'README.md', 'LICENSE', 'bin/owned.js', 'src/index.js', 'src/index.d.ts', 'src/cli.js', 'src/runtime/app.js', 'src/supabase/index.js', 'src/supabase/index.d.ts']) {
     assert.ok(packedFiles.includes(file), file)
   }
   assert.deepEqual(packedFiles.filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts')), [])
   assert.deepEqual(packedFiles.filter((f) => f.startsWith('test/') || f.startsWith('evals/') || f.startsWith('smoke/')), [])
+})
+
+test('a project without Supabase installed never loads it', () => {
+  const pkg = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> }
+  assert.equal(pkg.dependencies?.['@supabase/supabase-js'], undefined)
+  const loaded = run(project, process.execPath, ['--input-type=module', '-e', "import('owned').then((m) => console.log(typeof m.defineRoute))"])
+  assert.equal(loaded.stdout.trim(), 'function', loaded.stderr)
 })
 
 test('the installed bin runs owned init from inside node_modules', () => {

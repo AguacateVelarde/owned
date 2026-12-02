@@ -24,7 +24,10 @@ const source = {
 
 test('the published manifest points at the compiled files', () => {
   const manifest = publishManifest(source)
-  assert.deepEqual(manifest.exports, { '.': { types: './src/index.d.ts', default: './src/index.js' } })
+  assert.deepEqual(manifest.exports, {
+    '.': { types: './src/index.d.ts', default: './src/index.js' },
+    './supabase': { types: './src/supabase/index.d.ts', default: './src/supabase/index.js' },
+  })
   assert.deepEqual(manifest.bin, { owned: './bin/owned.js' })
 })
 

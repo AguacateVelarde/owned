@@ -11,7 +11,10 @@ export function publishManifest(source: Manifest): Manifest {
   for (const key of COPIED) {
     if (source[key] !== undefined) manifest[key] = source[key]
   }
-  manifest.exports = { '.': { types: './src/index.d.ts', default: './src/index.js' } }
+  manifest.exports = {
+    '.': { types: './src/index.d.ts', default: './src/index.js' },
+    './supabase': { types: './src/supabase/index.d.ts', default: './src/supabase/index.js' },
+  }
   manifest.bin = { owned: './bin/owned.js' }
   return manifest
 }

@@ -18,7 +18,8 @@
   },
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./supabase": "./src/supabase/index.ts"
   },
   "bin": {
     "owned": "./bin/owned.ts"
@@ -36,6 +37,7 @@
     "compare": "node evals/compare.ts"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "2.118.0",
     "@types/node": "^26.6.7",
     "typescript": "^7.0.2"
   },
@@ -44,10 +46,14 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "typescript": ">=5.8"
+    "typescript": ">=5.8",
+    "@supabase/supabase-js": ">=2.118.0"
   },
   "peerDependenciesMeta": {
     "typescript": {
+      "optional": true
+    },
+    "@supabase/supabase-js": {
       "optional": true
     }
   }
